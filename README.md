@@ -1,4 +1,21 @@
-# ninja-recorder
+# ninja-recorder (deprecated)
+
+> [!IMPORTANT]
+> **This repository is deprecated and archived.** Development has moved to
+> [NinjaGoldfinch/kage-recorder](https://github.com/NinjaGoldfinch/kage-recorder),
+> which was seeded from this code as it stood after libobs was removed
+> ([#391](https://github.com/NinjaGoldfinch/ninja-recorder/pull/391)).
+>
+> Nothing here is maintained any more. Issues, pull requests and releases are
+> frozen, and the code is kept for history only. The last release is
+> [`v2.0.0-alpha.184`](https://github.com/NinjaGoldfinch/ninja-recorder/releases/tag/v2.0.0-alpha.184).
+> It and every earlier release stay available, and stay GPL-2.0-only: the
+> licence commit described under [License](#license) was never made here.
+>
+> kage-recorder has made no release yet. File issues there.
+
+Everything below describes the project as it stood when it was archived, on
+2026-12-05, and is not kept up to date.
 
 A lightweight League of Legends VOD recorder for Windows. It records your games
 automatically, tags the timeline with in-game events, and gives you a review
