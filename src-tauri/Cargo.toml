@@ -170,7 +170,15 @@ auto-launch = "0.6"
 # simply finds nothing. Registered in `lib.rs` only when the `devtools` feature
 # is *off* — a dev bundle that updated itself would replace itself with the
 # production app.
-tauri-plugin-updater = "2"
+#
+# Without the plugin's `zip` feature, which is on by default. On Windows it
+# only unpacks an updater artifact that is a zip with the installer inside,
+# which is what Tauri v1 made. Ours is the installer itself, signed in place
+# (`createUpdaterArtifacts: true`), and the plugin runs that directly whether
+# or not the feature is there. Leaving it out takes `zip` out of the tree,
+# and `zip` 4 has open advisories that no release in its series fixes. The
+# other two default features are kept as they were.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # The daemon's tray and its menu, on the daemon's own Win32 message loop
