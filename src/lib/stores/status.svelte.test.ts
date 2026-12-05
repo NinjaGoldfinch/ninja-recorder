@@ -19,8 +19,8 @@ const refreshDiskUsage = vi.hoisted(() => vi.fn());
 vi.mock("./library.svelte", () => ({ refreshLibrary, refreshDiskUsage }));
 const refreshUpdateStatus = vi.hoisted(() => vi.fn());
 vi.mock("./update.svelte", () => ({ refreshUpdateStatus }));
-const refreshCaptureBackend = vi.hoisted(() => vi.fn());
-vi.mock("./settings.svelte", () => ({ refreshCaptureBackend }));
+const refreshCaptureStatus = vi.hoisted(() => vi.fn());
+vi.mock("./settings.svelte", () => ({ refreshCaptureStatus }));
 
 let status: typeof import("./status.svelte");
 let about: typeof import("./about.svelte");
@@ -55,7 +55,7 @@ beforeEach(async () => {
   refreshLibrary.mockReset();
   refreshDiskUsage.mockReset();
   refreshUpdateStatus.mockReset();
-  refreshCaptureBackend.mockReset();
+  refreshCaptureStatus.mockReset();
 
   about = await import("./about.svelte");
   client = await import("./client.svelte");
@@ -161,17 +161,17 @@ describe("what it refreshes, and when", () => {
     backend(supervisor("Idle"));
     status.initStatus();
     await settle();
-    expect(refreshCaptureBackend).toHaveBeenCalledOnce();
+    expect(refreshCaptureStatus).toHaveBeenCalledOnce();
 
-    refreshCaptureBackend.mockClear();
+    refreshCaptureStatus.mockClear();
     vi.advanceTimersByTime(5000);
     await settle();
-    expect(refreshCaptureBackend).not.toHaveBeenCalled();
+    expect(refreshCaptureStatus).not.toHaveBeenCalled();
 
     backend(supervisor("ClientRunning"));
     vi.advanceTimersByTime(5000);
     await settle();
-    expect(refreshCaptureBackend).toHaveBeenCalledOnce();
+    expect(refreshCaptureStatus).toHaveBeenCalledOnce();
   });
 
   it("refreshes the library when a game stops finalizing", async () => {

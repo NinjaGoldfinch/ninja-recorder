@@ -199,9 +199,8 @@ async function copyIpc() {
   {/if}
 
   <p class="hint-block" style="margin-top:0">
-    {summary}. Written to <code>{page?.dir ?? "—"}</code>. <code>live-poll</code> and
-    <code>libobs</code>
-    are hidden by default — at 1 Hz they bury everything else. They are only written at all with
+    {summary}. Written to <code>{page?.dir ?? "—"}</code>. <code>live-poll</code>
+    is hidden by default — at 1 Hz it buries everything else. It is only written at all with
     <code>NINJA_RECORDER_LOG_LEVEL=debug</code>.
   </p>
 

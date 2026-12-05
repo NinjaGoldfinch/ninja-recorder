@@ -37,12 +37,11 @@ pub use review::{
     update_takeaway,
 };
 
-use crate::{info, warn};
+use crate::warn;
 use crate::db;
 use crate::lcu;
 use crate::recorder::audio::{AudioInputDevice, AudioPreset};
-use crate::recorder::backend::{self, Backends, CaptureBackend, CaptureBackendStatus};
-use crate::recorder::{RecordConfig, Recorder};
+use crate::recorder::{CaptureStatus, RecordConfig, Recorder};
 use crate::state_machine;
 use crate::update::{self, CheckResult, UpdateRequest, UpdateStatus};
 use crate::{audio_tracks, retention};
@@ -115,11 +114,6 @@ pub struct Ctx {
     /// a sharper one: a `quit_recorder` that worked under `cargo test` would
     /// shut down the test binary partway through the suite.
     on_quit_request: Option<Box<dyn Fn() + Send + Sync>>,
-    /// Which capture backends this process can build, and how. Set by the
-    /// daemon, the only process that owns a `Recorder` worth replacing;
-    /// `None` in the UI and in every unit test that does not install one, and
-    /// the two `capture_backend` commands refuse rather than guess.
-    backends: Option<Box<dyn Backends>>,
 }
 
 impl Ctx {
@@ -143,7 +137,6 @@ impl Ctx {
             update: Mutex::new(CheckResult::Pending),
             on_update_request: None,
             on_quit_request: None,
-            backends: None,
         }
     }
 
@@ -175,12 +168,6 @@ impl Ctx {
     /// ends its message loop. See `quit_recorder`.
     pub fn set_quit_requester(&mut self, request: Box<dyn Fn() + Send + Sync>) {
         self.on_quit_request = Some(request);
-    }
-
-    /// What the `capture_backend` setting can choose between. Set once, by the
-    /// daemon, with the same implementation it built the startup backend from.
-    pub fn set_backends(&mut self, backends: Box<dyn Backends>) {
-        self.backends = Some(backends);
     }
 
     /// `set_library_changed_notifier`.
@@ -811,110 +798,20 @@ pub fn set_audio_preset(ctx: &Ctx, preset: AudioPreset) -> Result<(), String> {
     ctx.db.set_audio_preset(&preset).map_err(|e| e.to_string())
 }
 
-// ---------------------------------------------------------- capture backend
+// ----------------------------------------------------------- capture status
 
-fn backends(ctx: &Ctx) -> Result<&dyn Backends, String> {
-    ctx.backends.as_deref().ok_or_else(|| {
-        "this process does not own the recorder, so it has no capture backend to choose"
-            .to_string()
+/// The backend actually live, whether it is encoding in software, and why it
+/// will record nothing if it will not. The Settings row renders all of it.
+///
+/// Read from the recorder itself, so it answers for whichever process runs
+/// it. Every command runs in the daemon, which is the one that records.
+pub fn get_capture_status(ctx: &Ctx) -> Result<CaptureStatus, String> {
+    let recorder = ctx.recorder.lock().map_err(|e| e.to_string())?;
+    Ok(CaptureStatus {
+        active: recorder.backend_name(),
+        software_encoding: recorder.software_encoding(),
+        unavailable: recorder.unavailable(),
     })
-}
-
-/// The `capture_backend` setting, the backend actually live (and whether it
-/// is encoding in software), and what this build can offer. The settings row
-/// renders all of it.
-pub fn get_capture_backend(ctx: &Ctx) -> Result<CaptureBackendStatus, String> {
-    let backends = backends(ctx)?;
-    let (active, software_encoding) = {
-        let recorder = ctx.recorder.lock().map_err(|e| e.to_string())?;
-        (recorder.backend_name(), recorder.software_encoding())
-    };
-    let saved = ctx.db.get_capture_backend().map_err(|e| e.to_string())?;
-    let options = backends.options();
-    // Unset and nothing buildable is refused; the row then shows the default,
-    // own, with the warning, since that is the one a click would try first.
-    let configured = match backend::resolve(saved, &options) {
-        Ok(selection) => selection.backend,
-        Err(_) => saved.unwrap_or_default(),
-    };
-    Ok(CaptureBackendStatus {
-        configured,
-        automatic: saved.is_none(),
-        active,
-        software_encoding,
-        options,
-    })
-}
-
-/// Saves the `capture_backend` setting and puts the chosen backend in place
-/// for the **next recording**, then reports the result.
-///
-/// Three refusals, all before anything is written, so a refusal is never a
-/// half-applied change:
-///
-/// - **A backend this build cannot construct.** The control already shows it
-///   disabled; this is the backend's own copy of that rule, so a stale window
-///   or the dev portal cannot save a choice that would refuse every game.
-/// - **A game in progress**, by the rule the updater uses and for the same
-///   reason: both drop the live backend, and `update::installable` already
-///   says when that is safe, from the supervisor's state *and* the recorder's
-///   own answer. Never a swap mid-recording.
-/// - **No backends seam**: a process that does not own the recorder.
-///
-/// The swap happens under the recorder lock, which `start` also takes, so the
-/// check and the replacement cannot be split by a recording beginning. The
-/// supervisor's state is read *before* that lock is taken, because the
-/// supervisor takes its own locks and then the recorder's, and the reverse
-/// order here could deadlock against it.
-///
-/// Choosing what is already saved changes nothing, so a second click does
-/// not tear down a warm backend to build the same one again. Choosing the
-/// backend an unset key already resolved to saves the row and changes
-/// nothing else: it turns the app's pick into the user's, and the live
-/// backend is already the right one.
-pub fn set_capture_backend(
-    ctx: &Ctx,
-    backend: CaptureBackend,
-) -> Result<CaptureBackendStatus, String> {
-    let backends = backends(ctx)?;
-    backend::choose(backend, &backends.options())
-        .map_err(|why| format!("The {} capture backend can't be used: {why}", backend.as_pref()))?;
-
-    let saved = ctx.db.get_capture_backend().map_err(|e| e.to_string())?;
-    let live = backend::resolve(saved, &backends.options()).ok().map(|s| s.backend);
-    if saved.is_none() && live == Some(backend) {
-        ctx.db.set_capture_backend(backend).map_err(|e| e.to_string())?;
-    } else if saved != Some(backend) {
-        let state = ctx.supervisor.status().state;
-        let mut recorder = ctx.recorder.lock().map_err(|e| e.to_string())?;
-        update::installable(&state, recorder.is_recording())
-            .map_err(|why| format!("The capture backend can't be changed while {why}"))?;
-
-        ctx.db.set_capture_backend(backend).map_err(|e| e.to_string())?;
-
-        // Cold first, then the replacement: `release` is what stops the libobs
-        // worker, and dropping the box without it would leave the old worker
-        // to its `Drop`.
-        recorder.release();
-        let (mut next, _) = backend::construct(Some(backend), backends);
-        // Keep §2.2's pre-warm: if the client is already open, the old backend
-        // was warm and a game is plausible, so the new one should be too.
-        // Only a pre-warm: `start` brings it up itself if this fails.
-        if !matches!(state, state_machine::GameState::Idle)
-            && let Err(e) = next.prepare()
-        {
-            warn!("recorder", "capture backend not ready: {e}");
-        }
-        info!(
-            "recorder",
-            "backend: {} (capture_backend = {}, changed in Settings)",
-            next.backend_name(),
-            backend.as_pref()
-        );
-        *recorder = next;
-    }
-
-    get_capture_backend(ctx)
 }
 
 // -------------------------------------------------------------------- audio

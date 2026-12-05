@@ -482,6 +482,28 @@ cs_diff: number, };
 
 export type CaptureProblem = { "kind": "sourceFailed", source: string, reason: string, explained?: Explained, } | { "kind": "sourceEnded", source: string, reason: string, explained?: Explained, } | { "kind": "endedEarly", reason: string, explained?: Explained, } | { "kind": "notStarted", reason: string, } | { "kind": "notSaved", reason: string, };
 
+export type CaptureStatus = { 
+/**
+ * What the live backend says it is (`Recorder::backend_name`), e.g.
+ * `own (ready: …)` or `unavailable (…)`.
+ */
+active: string, 
+/**
+ * Why the live backend is encoding video in software, or `null` when it
+ * is not (`Recorder::software_encoding`): recording then costs
+ * noticeably more CPU, and Settings shows a notice with this reason
+ * while it is set (DEVELOPMENT.md §2.4). The same reason `active` gives
+ * after "because", so the two lines cannot disagree (#296).
+ */
+software_encoding: string | null, 
+/**
+ * Why nothing will be recorded here, or `null` when capture can run
+ * (`Recorder::unavailable`): a Windows below the backend's floor. A
+ * reason rather than a flag, because a bare "unavailable" gives nobody
+ * anything to act on.
+ */
+unavailable: string | null, };
+
 export type Explained = { 
 /**
  * What happened, as a phrase: `the microphone was disconnected`.
@@ -511,47 +533,6 @@ export type AudioPreset = { "preset": "game" } | { "preset": "game_mic", mic_dev
 export type AudioSourceKind = { "kind": "game" } | { "kind": "desktop" } | { "kind": "microphone", device_id?: string | null, } | { "kind": "application", exe: string, };
 
 export type AudioTrackSpec = { label: string, sources: Array<number>, };
-
-export type CaptureBackend = "libobs" | "own";
-
-export type CaptureBackendOption = { backend: CaptureBackend, 
-/**
- * Why it cannot be built here, or `null` when it can. A reason rather
- * than a flag, because the settings row shows it beside the disabled
- * choice and a bare "unavailable" gives nobody anything to act on.
- */
-unavailable: string | null, };
-
-export type CaptureBackendStatus = { 
-/**
- * The saved choice, or, when nothing is saved, the backend [`resolve`]
- * picked for this machine (own where it can be built, else libobs).
- */
-configured: CaptureBackend, 
-/**
- * Nothing is saved: `configured` is the app's pick, not the user's. The
- * row says "Automatic" and why, and only a click writes the setting.
- */
-automatic: boolean, 
-/**
- * What the live backend says it is (`Recorder::backend_name`), e.g.
- * `libobs (ready)` or `unavailable (…)`. The two differ when the
- * configured backend was refused, and this is how the row finds out.
- */
-active: string, 
-/**
- * Why the live backend is encoding video in software, or `null` when it
- * is not (`Recorder::software_encoding`): recording then costs
- * noticeably more CPU, and the row shows a notice with this reason while
- * it is set (DEVELOPMENT.md §2.4). The same reason `active` gives after
- * "because", so the two lines cannot disagree (#296).
- */
-software_encoding: string | null, 
-/**
- * Every backend this build knows about, available or not, in the order
- * the control lists them.
- */
-options: Array<CaptureBackendOption>, };
 
 export type EnforcementReport = { deleted: Array<number>, freed_bytes: number, };
 

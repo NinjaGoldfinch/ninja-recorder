@@ -11,7 +11,7 @@ import { whenDaemonReachable } from "../../stores/daemon.svelte";
 import {
   loadAudioSettings,
   loadAutostart,
-  loadCaptureBackend,
+  loadCaptureStatus,
   loadRecordingsDir,
   loadRetentionPolicy,
 } from "../../stores/settings.svelte";
@@ -35,9 +35,9 @@ import Storage from "./Storage.svelte";
  *
  * Re-running on reconnect is right for a reason beyond symmetry:
  * `get_autostart` reads the registry rather than a cached pref, so what it
- * returns can change while the window is open. `get_capture_backend` is the
- * same: which backends can be built is checked when asked, and a reconnect is
- * often a new daemon.
+ * returns can change while the window is open. `get_capture_status` is the
+ * same: the recorder is asked each time, and a reconnect is often a new
+ * daemon.
  *
  * In the component rather than at startup because the component is the thing
  * that needs the answers, and mounting it is what makes the view exist.
@@ -48,7 +48,7 @@ $effect(() => {
     void loadRetentionPolicy();
     void loadRecordingsDir();
     void loadAudioSettings();
-    void loadCaptureBackend();
+    void loadCaptureStatus();
   });
 });
 </script>

@@ -240,7 +240,7 @@ pub async fn install(ctx: &Arc<Ctx>, events: &Stream) {
     // narrow case where a game started between the click and here.
     //
     // Then the capture backend goes down, because **the installer cannot
-    // replace a DLL another process has loaded, and the libobs worker is
+    // replace a file another process has loaded, and the capture worker is
     // another process** (#220, DEVELOPMENT.md §14). Exiting is not enough on
     // its own: `process::exit` runs no destructors, so the worker would only
     // notice when its pipe closed, some time after the installer had started

@@ -114,7 +114,7 @@ impl AppState {
 
 /// The bundled ffmpeg, if it was staged into this build.
 ///
-/// Optional by design and in two places at once: `LibObsRecorder::stop` uses
+/// Optional by design and in two places at once: the recorder's `stop` uses
 /// it to remux each recording to a seekable file, and `extract_audio_track`
 /// uses it to pull out an audio stem. Neither is allowed to be a hard
 /// dependency — a failed download in CI degrades those features rather than
@@ -123,7 +123,7 @@ fn ffmpeg_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     #[cfg(target_os = "windows")]
     {
         app.path()
-            .resolve("libobs/ffmpeg.exe", tauri::path::BaseDirectory::Resource)
+            .resolve("ffmpeg/ffmpeg.exe", tauri::path::BaseDirectory::Resource)
             .ok()
     }
     #[cfg(not(target_os = "windows"))]
@@ -373,19 +373,12 @@ async fn run_update_install(app: tauri::AppHandle) {
         };
         let finalized = supervisor.finalize_for_shutdown();
 
-        // **The installer cannot overwrite a file another process has open,
-        // and the capture backend is another process.** libobs runs
-        // out-of-process (`extprocess_recorder.exe`, DEVELOPMENT.md §2.2),
-        // it comes up as soon as the League client appears, and it holds
-        // every DLL in the bundled `libobs/` resource folder open while it
-        // lives. NSIS then fails on the first one it tries to replace with
-        // "Error opening file for writing: …\libobs\avcodec-61.dll" and an
-        // Abort/Retry/Ignore box — which is the *good* outcome; Ignore would
-        // leave a new worker beside an old DLL.
-        //
-        // NSIS's own "close the running app" check cannot help: it keys off
-        // `mainBinaryName`, and the worker is a different executable it has
-        // never heard of.
+        // **Release the capture backend before the installer runs.** Its
+        // capture worker is another process, and it comes up as soon as the
+        // League client appears. The worker runs this same executable, so
+        // NSIS's own "close the running app" check ends it by name with the
+        // rest of the app, but as a kill: releasing it here lets it stop
+        // cleanly first.
         //
         // `release` is a no-op while recording, which is why the gate above
         // has already established that nothing is.
@@ -403,9 +396,9 @@ async fn run_update_install(app: tauri::AppHandle) {
         info!("update", "finalized an in-flight recording before updating");
     }
 
-    // Killing the worker is asynchronous on Windows: the IPC link's `Drop`
-    // asks it to go, and the handles it holds are released when the process
-    // actually exits, not when we stop waiting. The installer runs moments
+    // Stopping the worker is asynchronous on Windows: it is asked to go, and
+    // the handles it holds are released when the process actually exits, not
+    // when we stop waiting. The installer runs moments
     // from now, so give it a beat.
     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
 

@@ -19,7 +19,7 @@ export const LEVELS = ["ERROR", "WARN", "INFO", "DEBUG"] as const;
  * hidden before the panel has read the file and learned which tags exist. At
  * 1 Hz `live-poll` alone would bury a session's real errors.
  */
-export const HIDDEN_TAGS = ["live-poll", "libobs"];
+export const HIDDEN_TAGS = ["live-poll"];
 
 export function levelTone(level: string): "err" | "warn" | "" {
   if (level === "ERROR") return "err";

@@ -42,7 +42,7 @@ leaving it implied.
 - The Windows box, with rustup and the MSVC build tools (the app build already
   needs both). `spikes/rust-toolchain.toml` pins the compiler.
 - **ffmpeg.** Found in this order: `--ffmpeg <path>`, then the installed app's
-  copy at `%LOCALAPPDATA%\ninja-recorder\libobs\ffmpeg.exe`, then `ffmpeg` on
+  copy at `%LOCALAPPDATA%\ninja-recorder\ffmpeg\ffmpeg.exe`, then `ffmpeg` on
   `PATH`. The report prints which one it used. Without any of them the file
   check still reads the MP4's structure but cannot say whether it decodes.
 - **League in a game for about 25 minutes.** Practice Tool is fine. The game

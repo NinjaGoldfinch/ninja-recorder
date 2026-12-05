@@ -4,7 +4,7 @@ How the pieces fit together, what owns what, and where a given behaviour
 lives in the tree. Start here; [recording-pipeline.md](recording-pipeline.md)
 then walks the runtime path end to end.
 
-For the *reasoning* behind these choices: why libobs, why no injection, why
+For the *reasoning* behind these choices: why this capture path, why no injection, why
 Tauri: read [DEVELOPMENT.md](../DEVELOPMENT.md). This file describes the
 shape; that one defends it.
 
@@ -76,9 +76,8 @@ flowchart TB
 | `state_machine/machine.rs` | The pure `(state, event) → (state, actions)` function | `StateMachine::handle` |
 | `state_machine/supervisor.rs` | Spawning/aborting watchers, driving the recorder, finalizing | `Supervisor` |
 | `recorder/mod.rs` | The `Recorder` trait and its config/error types | `Recorder`, `RecordConfig` |
-| `recorder/backend.rs` | The `capture_backend` setting, and the pure choice of which backend to build from it | `CaptureBackend`, `choose`, `construct`, `Backends` |
-| `recorder/libobs/` | Windows capture backend (WGC + hardware encode). The fallback since #243, selectable for one release; WS8 deletes it | `LibObsRecorder` |
-| `recorder/window.rs` | Finding the League game window and its client size, for both Windows backends | `find_window`, `find_by_class`, `client_size` |
+| `recorder/mod.rs` (`CaptureStatus`) | What Settings and the client card show about capture: the live backend, why it is encoding in software, why it cannot run here | `CaptureStatus`, `Recorder::unavailable` |
+| `recorder/window.rs` | Finding the League game window and its client size | `find_by_class`, `client_size` |
 | `recorder/own/` | Option B (WGC → D3D11 → Media Foundation), built through WS1.6 and **the default backend since #243**, on Windows build 19041+: the game window's video and every source the audio preset names (the game by process loopback; the microphone, the desktop and applications), every track of the preset's layout, the mix and each stem, in one file: the encoder MFTs driven directly, the file written by `mp4::write` | `OwnRecorder` |
 | `recorder/own/clock.rs` | The video tick grid on QPC, and placing audio packets on it: drift measured and corrected by slipping frames, a step the stamps show but nothing flagged filled or cut at once, or trusted from the device count when a source has no QPC stamps. Which of the two a source gets is decided from its first packet's stamp | `tick_time`, `ticks_due`, `Aligner`, `check_stamp`, `Stamper`, `DeviceTimeline` |
 | `recorder/own/feed.rs` | One audio source's packets through its own `Aligner` into the mixer: never past the video, held with silence to the mixer's watermark while the source is quiet, padded to the last tick at stop | `Feed`, `Packet` |
@@ -97,10 +96,10 @@ flowchart TB
 | `recorder/own/status.rs` | The even frame size, whether the encoder that was activated is the one `rank` chose, and the backend's name (`own (ready: …)`, `own (software encoding: …)`, `own (unavailable: …)`) | `even_size`, `check_loaded`, `Status` |
 | `recorder/own/win/` | Everything that calls Windows, and the only part of `own/` gated to it: the adapters and D3D11 device, the WGC capture with its border off, `scale` (frames into the fixed-size slots: a copy, or the D3D11 video processor when the window has been resized; the same processor, told BT.709 studio range, does `convert`'s BGRA → NV12), the process table, one thread per audio source (the game and applications by process loopback, include mode; the microphone and the desktop from their endpoints, the desktop with a silent keep-alive; all 48 kHz stereo float), every track's mix (`audio::AudioTracks`), the encoders driven directly (`h264`: the H.264 MFT, asynchronous or synchronous as it declares, 8 Mbps CBR, GOP 120, low latency, no B-frames, textures in where it is D3D11-aware; `aac`: an AAC MFT per track, 160 kbps), `output` (frames, encoders and the `own::mux` file together), and the session thread that owns them, which runs in the capture worker (`host`: the session as the worker's `Host`). `OwnRecorder` is the daemon's thin client of that worker, and repairs the file of a worker that died | `OwnRecorder`, `session::run`, `host::SessionHost`, `audio::start`, `audio::AudioTracks`, `h264::VideoEncoder`, `aac::AacEncoder`, `convert::Frames`, `output::Output`, `scale::Processor`, `scale::Fitter` |
 | `recorder/own/worker/` | The capture worker, `ninja-recorder --capture-worker` (#241): the process the session thread runs in, spawned only while League runs. The line protocol both sides share, the worker's loop (EOF is a shutdown), the pure lifetime rule, and the daemon's client with its timeouts, which puts the worker in a `recorder::job` | `run`, `protocol::{Request, Reply}`, `serve::serve`, `lifetime::Lifetime`, `client::Worker` |
-| `recorder/job.rs` | The kill-on-close job object both Windows backends put their worker in, so a daemon that dies takes it along (#241, #307). The own backend hands over its `Child`; the libobs worker is spawned inside the fork, so it is found among the daemon's children by name, before and after bring-up (`new_children`, pure) | `Job::contain`, `Job::assign_pid`, `new_children`, `processes` |
+| `recorder/job.rs` | The kill-on-close job object the backend puts its capture worker in, so a daemon that dies takes it along (#241, #307). The backend hands over its `Child` | `Job::contain` |
 | `recorder/problem.rs` | What a recording lost to a capture failure, backend-agnostic: the `CaptureProblem` enum that crosses the worker's pipe, `RecordingOutput`, the `captureProblems` event and `diagnostics_json`, and the words of the daemon's notification for it (DEVELOPMENT.md §2.6) | `CaptureProblem`, `notification`, `refused_message`, `windows_build` |
 | `recorder/stub.rs` | Non-Windows dev backend that copies a fixture MP4 | `StubRecorder` |
-| `recorder/remux.rs` | The faststart remux, a `-c copy` through `ffmpeg_command` that moves the index to the front so a fragmented file scrubs. Shared by both Windows backends' `stop` and startup recovery; the argument list is pure. Any failure, the final replace included, deletes `<stem>.faststart.tmp` (#307) | `faststart_args`, `remux_faststart` |
+| `recorder/remux.rs` | The faststart remux, a `-c copy` through `ffmpeg_command` that moves the index to the front so a fragmented file scrubs. Shared by the backend's `stop` and startup recovery; the argument list is pure. Any failure, the final replace included, deletes `<stem>.faststart.tmp` (#307) | `faststart_args`, `remux_faststart` |
 | `mp4/read.rs` | Reading an MP4's top-level boxes directly, no ffmpeg: fragmented or not, how many whole fragments, how many audio tracks, and what a kill cut short | `summarize`, `Summary` |
 | `mp4/write.rs` | The own backend's fragmented-MP4 muxer: one H.264 track and any number of AAC tracks, a `moof`+`mdat` per flush, an `mfra` at the end, and `repair` for a killed file. Pure Rust, no ffmpeg. Written through by the own backend's `own::mux` since #239, and `repair` is what startup recovery and a dead worker's `stop` run first ([DEVELOPMENT.md §2.5](../DEVELOPMENT.md#25-multi-track-audio)) | `Writer`, `Track`, `repair` |
 | `ddragon.rs` | Champion, item, spell and rune art from Data Dragon, fetched on first use and cached on disk | `champion_icon`, `resolve_icons` |
@@ -123,7 +122,7 @@ flowchart TB
 | `daemon/spawn.rs` | Connecting to the daemon, and starting one when nothing answers; and the reverse, the daemon starting a UI | `connect_or_start`, `start_ui` |
 | `daemon/pump.rs` | The tray and the Win32 message loop it needs | `run`, `should_confirm_quit` |
 | `daemon/notify.rs` | Desktop notifications, from the process that noticed | `notify`, `on_supervisor_event` |
-| `daemon/log_bridge.rs` | The receiver for the `log` facade the capture crates write through: libobs's info and warnings, which arrive as `ipc-link`'s `[rec]:` lines, go to the libobs log file, the capture crates' other records to `daemon.log`, and anything else only at warn or above | `install`, `route` |
+| `daemon/log_bridge.rs` | The receiver for the `log` facade our dependencies write through: their warnings and errors go to `daemon.log`, tagged with the crate, and anything quieter is dropped | `install`, `route` |
 | `daemon/update.rs` | The update check, and the download-verify-install path | `spawn_checks`, `install` |
 | `ui/client.rs` | The UI's side of the pipe: reply routing, reconnect, version-skew refusal | `spawn`, `Client` |
 | `ui/link.rs` | That client hung off a Tauri app: the `rpc_call` proxy, and the daemon's pushes re-emitted to the webview | `attach`, `rpc_call`, `rpc_subscribe` |
@@ -164,21 +163,19 @@ flowchart LR
 ## The `Recorder` trait boundary
 
 Capture is the only genuinely platform-specific part of the app, so it sits
-behind a three-method trait and nothing above it knows libobs exists.
+behind a three-method trait and nothing above it knows what is behind it.
 
 ```mermaid
 flowchart TB
-    SUP["Supervisor"] --> T{"Recorder trait<br/>start · stop · is_recording<br/>prepare · release · collect_output<br/>watch_capture · capture_lost<br/>backend_name · software_encoding<br/>current_file · current_audio · worker_running"}
-    T -->|"libobs, #[cfg(windows)]:<br/>the fallback, for one release"| L["LibObsRecorder<br/><small>WGC window capture,<br/>NVENC/AMF/QSV H.264,<br/>one AAC track per audio source,<br/>fragmented MP4 + faststart remux</small>"]
-    L -.->|"ipc-link, stdin / stdout"| LW["extprocess_recorder.exe<br/><small>spawned by the fork; found by name<br/>and put in a kill-on-close job</small>"]
-    T -->|"own, #[cfg(windows)], build 19041+:<br/>the default"| O["OwnRecorder<br/><small>Option B: WGC → D3D11 →<br/>Media Foundation MFTs, driven directly,<br/>every track (mix + stems) in one file<br/>by our own writer, + faststart remux</small>"]
+    SUP["Supervisor"] --> T{"Recorder trait<br/>start · stop · is_recording<br/>prepare · release · collect_output<br/>watch_capture · capture_lost<br/>backend_name · software_encoding · unavailable<br/>current_file · current_audio · worker_running"}
+    T -->|"Windows, build 19041+"| O["OwnRecorder<br/><small>WGC → D3D11 →<br/>Media Foundation MFTs, driven directly,<br/>every track (mix + stems) in one file<br/>by our own writer, + faststart remux</small>"]
     O -.->|"stdin / stdout,<br/>one JSON line each"| WK["capture worker process<br/><small>--capture-worker, only while<br/>League runs; kill-on-close job</small>"]
     WK -.->|"channel"| SES["session thread<br/><small>owns every COM object:<br/>device, WGC, encoder MFTs</small>"]
     AUD["audio source threads<br/><small>game, applications: process loopback<br/>microphone, desktop: WASAPI endpoints</small>"] -.->|"stamped packets"| MIX["own::mix::TrackMix<br/><small>per track, per source aligner,<br/>10 ms blocks, watermark</small>"]
     MIX -.->|"every track: mix, stems"| SES
     SES -.->|"H.264 + AAC samples"| MUX["own::mux → mp4::write<br/><small>one fragment per GOP, mfra</small>"]
-    T -->|"libobs, everything else"| S["StubRecorder<br/><small>copies fixtures/sample.mp4</small>"]
-    T -->|"chosen but not buildable"| F["FailedRecorder<br/><small>refuses every start,<br/>with the reason</small>"]
+    T -->|"every other OS"| S["StubRecorder<br/><small>copies fixtures/sample.mp4</small>"]
+    T -->|"a Windows below the floor"| F["FailedRecorder<br/><small>refuses every start,<br/>with the reason</small>"]
     style T fill:#ede7f6,stroke:#5e35b1
 ```
 
@@ -188,14 +185,13 @@ keeps the library, retention, review player and the whole state machine
 developable away from Windows, with no Windows box in the loop.
 
 `prepare`/`release` exist because the Windows backend is expensive to hold:
-bringing it up spawns the out-of-process worker *and* initializes libobs, so a
-warm backend is a GPU device and every plugin resident in another process. The
+bringing it up spawns the out-of-process worker, so a warm backend is a GPU
+device and the encoders resident in another process. The
 supervisor warms it when the League client appears and drops it when the client
 goes away, off the resulting state rather than off individual actions
 ([DEVELOPMENT.md §2.2](../DEVELOPMENT.md#22-the-recorder-trait)). Both default
 to no-ops, so `StubRecorder` ignores them entirely.
 
-The own backend keeps the same shape, with its worker spawned on demand too.
 `OwnRecorder` holds the capture worker's child process, its job object and its
 pipes, and nothing else; the session thread runs in the worker
 (`ninja-recorder --capture-worker`, #241) and owns the D3D11 device, the WGC
@@ -221,8 +217,8 @@ panic on a thread with no runtime), asks `capture_lost`, which reaps the worker 
 the loss once, and sends `CaptureLost` through the state machine. The `stop`
 that follows recovers the file from disk and reports its own length in
 `RecordingOutput::duration_s`, which the row stores in place of the wall
-clock. Both methods default to doing nothing, so the libobs backend, the stub
-and `FailedRecorder` are unchanged.
+clock. Both methods default to doing nothing, so the stub and
+`FailedRecorder` are unchanged.
 
 Every audio source has a thread of its own, started for each recording. The
 game's finds the process tree to capture from the window being recorded
@@ -360,20 +356,19 @@ flowchart LR
 `software_encoding` defaults to `None`, and only `OwnRecorder` overrides it:
 the reason, once a bring-up chose Microsoft's software H.264 encoder, and kept
 through `release` until one chooses hardware
-(`own::status::Status::software_encoding`). `get_capture_backend` carries it
-to Settings as `CaptureBackendStatus::software_encoding`, which shows a notice
+(`own::status::Status::software_encoding`). `get_capture_status` carries it
+to Settings as `CaptureStatus::software_encoding`, which shows a notice
 about the extra CPU with that reason
 ([DEVELOPMENT.md §2.4](../DEVELOPMENT.md#24-encoding-defaults)). A field rather
 than a parse of `backend_name`, so that string's wording stays free to change;
 the reason is the one `backend_name` gives, so the two agree (#296).
 
 `collect_output` is the third default no-op, and the supervisor calls it every
-fifth Live Client poll while a recording runs. The libobs worker's info and
-warnings come up its IPC pipe and are only read while a command waits for a
-reply, so the libobs backend answers it with an `IsRecording` round trip: that
-moves them into the libobs log mid-game, and a worker that says it has stopped
-gets one warning. `try_lock`, so a recorder busy starting or stopping is
-skipped rather than waited for (#221).
+fifth Live Client poll while a recording runs. It is for a backend whose
+worker's output is only read while a command waits for a reply, which the
+backend earlier releases recorded with was (#221). The own backend's worker
+writes its own log, so nothing overrides it today. `try_lock`, so a recorder
+busy starting or stopping is skipped rather than waited for.
 
 `backend_name`, `current_file` and `worker_running` are read-only diagnostics,
 and nothing decides anything from them. The dev portal's `dev_health` reads
@@ -394,54 +389,39 @@ stored: the supervisor writes it with the row it opens, so a recording that
 startup recovery finishes still has its stems (#311). The finalize overwrites
 it with what `stop` reports. A backend that cannot say returns `None` and the
 row's layout waits for the finalize, as it always did. Both types are
-plain Rust in `recorder/audio.rs`; the libobs vocabulary stops at
-`to_obs_tracks`, so nothing above the trait grows a libobs dependency.
+plain Rust in `recorder/audio.rs`, so nothing above the trait depends on a
+backend's own types.
 
 ### Which backend is behind it
 
-The daemon decides, from the `capture_backend` setting (`libobs` or `own`,
-in `settings_kv`), and nothing above the trait can tell which one it got. The
-UI process never links any of them: it holds a `FailedRecorder` whose reason
-is that it does not record.
+The daemon decides, once, at startup (`daemon::build_recorder`), and nothing
+above the trait can tell what it got. The UI process never links a backend:
+it holds a `FailedRecorder` whose reason is that it does not record.
 
 ```mermaid
 flowchart LR
-    KV[("settings_kv<br/>capture_backend")] -->|"libobs or own,<br/>as saved"| C{"backend::choose<br/><small>pure</small>"}
-    KV -->|"no row, or unrecognised:<br/>own if buildable, else libobs"| C
-    OPT["DaemonBackends::options<br/><small>libobs: worker staged?<br/>own: Windows build 19041+?<br/>(devtools: floor override)</small>"] --> C
-    C -->|"buildable"| B["DaemonBackends::build"]
-    C -->|"not buildable: the reason"| F["FailedRecorder(reason)"]
-    B --> BOX["the recorder box<br/><small>one Arc · Mutex · Box dyn Recorder,<br/>shared by the supervisor and Ctx</small>"]
+    OS{"which OS?"} -->|"Windows"| FLOOR{"select::availability<br/><small>build 19041+?<br/>(devtools: floor override)</small>"}
+    OS -->|"anything else"| S["StubRecorder"]
+    FLOOR -->|"yes"| O["OwnRecorder"]
+    FLOOR -->|"no: the reason"| F["FailedRecorder(reason)"]
+    O --> BOX["the recorder box<br/><small>one Arc · Mutex · Box dyn Recorder,<br/>shared by the supervisor and Ctx</small>"]
+    S --> BOX
     F --> BOX
-    SET["set_capture_backend<br/><small>refused mid-game or<br/>for an unbuildable backend</small>"] -->|"swap under the lock"| BOX
 ```
 
-- **At startup** the daemon reads the setting once, `choose`s, and builds.
-  The log's `[recorder] backend:` line names the result and the setting.
-- **A change** through `set_capture_backend` is saved and swapped into the
-  shared box at once, so it is the **next recording** that uses it. It is
-  refused while a game is loading, recording or finalizing, by the same rule
-  the updater uses, and the swap happens under the recorder lock that `start`
-  takes, so a recording is never switched under.
-- **The default is `own`, since #243**, WS1.6's last piece, wherever own
-  can be built. It moved only the users with no saved row: a stored `libobs`
-  stays libobs, with no migration. `DaemonBackends` offers `own` wherever
-  `select::availability` passes (Windows build 19041 or newer) and builds an
-  `OwnRecorder` for it; below that build, and off Windows, it is listed as
-  unavailable with the reason. There, an unset key resolves to libobs
-  (`backend::resolve`), logged once at startup, and Settings shows
-  "Automatic: libobs" with the reason. A *saved* `own` there is refused. Whether the machine has an encoder is the backend's own answer, in
-  its name, once `prepare` has run. A **devtools** build started with
-  `NINJA_OWN_IGNORE_OS_FLOOR=1` offers `own` below the floor too, with a
-  warning in `daemon.log`, for #237's Windows 10 test; a release build never
-  reads the variable.
-- **A saved backend that cannot be built is refused, never replaced by the
-  other one.** The UI shows it disabled with the daemon's reason, so in
-  practice this is only reached by a row written some other way.
-- **The Settings row is in every build since #243**, which un-hid it along
-  with the flip. It was devtools-only before that.
+- **There is one backend, and no setting.** The log's `[recorder] backend:`
+  line names what was built. Earlier releases chose between two with a
+  `capture_backend` row in `settings_kv`; nothing reads it now.
+- **Below the floor nothing is recorded**, and the app says so:
+  `Recorder::unavailable` carries the reason to `get_capture_status`, and
+  Settings and the client card show it. Whether the machine has an encoder is
+  the backend's own answer, in its name, once `prepare` has run. A
+  **devtools** build started with `NINJA_OWN_IGNORE_OS_FLOOR=1` builds the
+  backend below the floor too, with a warning in `daemon.log`, for #237's
+  Windows 10 test; a release build never reads the variable.
 
-The reasoning is
+The history of the choice between two backends is
+[DEVELOPMENT.md §16, "The switch, and when it applies"]The reasoning is
 [DEVELOPMENT.md §16, "The switch, and when it applies"](../DEVELOPMENT.md#the-switch-and-when-it-applies).
 
 ### The own backend's encoders and file writer
@@ -502,8 +482,8 @@ flowchart LR
   exactly 1024 ticks; the movie (`mehd`) 1 kHz.
 - **Track flags**: video and the first audio track are enabled, the stems are
   not, and all audio shares one alternate group, so a plain player picks
-  track 0, the combined mix. This matches the default disposition the libobs
-  remux sets.
+  track 0, the combined mix. This matches the default disposition the
+  faststart remux sets.
 - **B-frames** are written with signed composition offsets (`trun` version 1).
   Media Foundation's low-latency encoder emits none. The module header covers
   a one-frame presentation shift ffmpeg applies to such streams.
@@ -548,11 +528,10 @@ costs the worker and the recording keeps what reached the disk, but the daemon
 carries on. It is a mode of the same binary, not a second bin target, and it
 builds none of what the other two modes do: no lock, no tray, no database, no
 pipe. The job object it sits in closes when the daemon does, so it cannot
-outlive it. The libobs backend has had a worker process all along
-(`extprocess_recorder.exe`), with its own lifetime
+outlive it
 ([DEVELOPMENT.md §12](../DEVELOPMENT.md#the-capture-worker-a-third-mode-and-only-while-league-runs-241)),
-and since #307 it sits in a kill-on-close job too (`recorder::job`), so neither
-worker can go on writing a file after the daemon that started it is gone.
+and cannot go on writing a file after the daemon that started it is gone
+(`recorder::job`, #307).
 
 Since WS3.4 the window is a client. `invoke('rpc', ...)` reaches `ui::link`,
 which forwards the name and arguments over the pipe and returns what the daemon
@@ -662,7 +641,7 @@ under the folder is per build:
 | `fixtures/` | captured LCU / Live Client responses |
 | `ddragon/` | the Data Dragon art cache |
 | `cdragon/` | the Community Dragon position icons |
-| `logs/` | `daemon.log` / `ui.log` (release), `daemon-devtools.log` / `ui-devtools.log` (devtools), the own backend's capture worker's `worker.log` / `worker-devtools.log`, and the libobs worker's log |
+| `logs/` | `daemon.log` / `ui.log` (release), `daemon-devtools.log` / `ui-devtools.log` (devtools), the capture worker's `worker.log` / `worker-devtools.log` |
 | `daemon.<build>.sock` | the endpoint, on Unix only |
 
 The recordings folder is not configurable, so the two builds cannot be pointed

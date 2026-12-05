@@ -217,10 +217,11 @@ name is not an identifier, and neither is the `gen-contract` bin name.
 ### cargo-deny is the licence exit, not hygiene
 
 `src-tauri/deny.toml` denies every licence not on its allow list, with **exactly
-two GPL exceptions**: this crate, and the libobs fork (one dependency, five
-crates). WS8 deletes them, and that deletion is what proves no other copyleft
-crept in. **Do not add a third without asking.** See
-[docs/provenance.md](docs/provenance.md).
+one GPL exception**: this crate. The libobs fork's five were deleted with the
+fork, and that the check still passes is what proves no other copyleft crept
+in. The last one goes with the licence commit. **Do not add another without
+asking.** See [docs/provenance.md](docs/provenance.md) and
+[docs/licensing.md](docs/licensing.md).
 
 ---
 

@@ -46,10 +46,6 @@ updates:
       rust-minor:
         update-types: ["minor", "patch"]
     ignore:
-      # Our fork of libobs-recorder, pinned by tag (`v2.0.0`). A new tag is
-      # cut by hand when the fork changes, so moving the pin is a manual
-      # decision, and WS8 deletes the dependency — see docs/provenance.md.
-      - dependency-name: libobs-recorder
       # A direct dependency only because `#[implement]` expands to
       # `windows_core::` paths, and it has to be the version `windows` itself
       # uses (see Cargo.toml). windows-rs now releases it without a matching

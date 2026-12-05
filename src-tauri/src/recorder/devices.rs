@@ -1,19 +1,18 @@
 //! Audio input device enumeration for the microphone picker.
 //!
 //! Done directly against the Windows Core Audio APIs rather than by asking
-//! libobs, for one reason: the picker has to work when the capture backend
-//! *failed* to initialize. `lib.rs`'s setup falls back to `FailedRecorder`
-//! when libobs can't start, and a user in that state should still be able to
-//! see and change their settings rather than face an empty dropdown with no
-//! explanation.
+//! the capture backend, for one reason: the picker has to work when the
+//! backend *cannot* run. The daemon holds a `FailedRecorder` then, and a user
+//! in that state should still be able to see and change their settings rather
+//! than face an empty dropdown with no explanation.
 //!
 //! The id handed to the frontend is `IMMDevice::GetId`'s endpoint ID string.
 //! Microsoft documents it as the way to reopen the same endpoint "at a later
 //! time or in a different process" through `IMMDeviceEnumerator::GetDevice`,
 //! and as opaque, so nothing here parses it. That is exactly what the own
 //! backend does with the stored id (`own/win/audio/endpoint.rs`), in the
-//! capture worker, possibly days after the picker listed it. Both backends
-//! take the string as it is, without translation.
+//! capture worker, possibly days after the picker listed it. It takes the
+//! string as it is, without translation.
 //!
 //! - <https://learn.microsoft.com/en-us/windows/win32/api/mmdeviceapi/nf-mmdeviceapi-immdevice-getid>
 //! - <https://learn.microsoft.com/en-us/windows/win32/api/mmdeviceapi/nf-mmdeviceapi-immdeviceenumerator-getdevice>

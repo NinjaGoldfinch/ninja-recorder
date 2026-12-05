@@ -1,12 +1,12 @@
 # cargo-deny: what this project is allowed to link, and what it is allowed to
 # be built out of.
 #
-# The licence half is not hygiene here — it is the mechanism of the v2.1
-# licence exit. This repository is GPL-2.0 because libobs is, and only because
-# libobs is (DEVELOPMENT.md §2.1). WS8 deletes libobs, and what proves no
-# other copyleft dependency crept in during the five months in between is this
-# file: GPL and AGPL are denied outright, with the exceptions listed and
-# counted below. The exit is then a deletion, not an audit.
+# The licence half is not hygiene here — it is the mechanism of the licence
+# exit. This repository is GPL-2.0 because libobs is, and only because every
+# release so far linked it (DEVELOPMENT.md §2.1). That backend has been
+# deleted, and what proves no other copyleft dependency crept in while it was
+# here is this file: GPL and AGPL are denied outright, with the one exception
+# left listed below. The exit is then a deletion, not an audit.
 #
 # Run it the way CI does:
 #
@@ -88,49 +88,17 @@ allow = [
 # The one thing the old key bought that this does not is a named, greppable
 # statement of intent about GPL specifically. That is what this comment is.
 
-# Both entries below are the licence exit, and both are deleted or rewritten
-# by WS8. **Do not add a third without asking** — the count is the
-# measurement, and an exception added quietly in the next five months is
-# exactly the failure this file exists to catch.
+# The entry below is the licence exit. There were two: this crate, and the
+# GPL-2.0 capture backend earlier releases linked, which is gone, and its
+# exceptions with it. **Do not add another without asking** — the count is the
+# measurement, and an exception added quietly is exactly the failure this file
+# exists to catch.
 [[licenses.exceptions]]
-# 1. This crate. GPL-2.0-only is inherited from libobs, not chosen
-#    (`Cargo.toml`'s `license` key says so, and DEVELOPMENT.md §2.1 says why).
-#    WS8 changes it in one tagged commit, after the audit.
+# This crate. GPL-2.0-only was inherited from that capture backend, not
+# chosen (`Cargo.toml`'s `license` key says so). The licence commit changes it
+# and deletes this entry; docs/licensing.md has the order.
 name = "ninja-recorder"
 allow = ["GPL-2.0-only"]
-
-# 2. The capture backend, which is one *dependency* resolving to five crates
-#    — all of them from the same fork of FFFFFFFXXXXXXX/libobs-recorder, all
-#    of them GPL-2.0 because libobs is:
-#
-#      libobs-recorder      the crate Cargo.toml names
-#      intprocess-recorder  the in-process half
-#      ipc-link             the protocol to `extprocess_recorder.exe`
-#      libobs-sys           the FFI bindings
-#      build-helper         its build script support
-#
-#    The plan calls for "exactly one named exception". That is one dependency;
-#    cargo-deny names crates, and this dependency is five of them. They are
-#    listed together, and WS8 deletes the whole block as a unit — the property
-#    the plan is asking for is preserved.
-#
-#    The fork is pinned by tag, `v2.0.0` (`Cargo.toml`); docs/provenance.md
-#    has how that pin was made and what the exceptions owe.
-[[licenses.exceptions]]
-name = "libobs-recorder"
-allow = ["GPL-2.0"]
-[[licenses.exceptions]]
-name = "intprocess-recorder"
-allow = ["GPL-2.0"]
-[[licenses.exceptions]]
-name = "ipc-link"
-allow = ["GPL-2.0"]
-[[licenses.exceptions]]
-name = "libobs-sys"
-allow = ["GPL-2.0"]
-[[licenses.exceptions]]
-name = "build-helper"
-allow = ["GPL-2.0"]
 
 [advisories]
 # RUSTSEC, on. The policy is `all` (the default): unmaintained and unsound
@@ -167,27 +135,11 @@ ignore = [
 # the check.
 multiple-versions = "allow"
 
-# `deny` since WS1.7. It sat at `warn` because a git dependency with no
-# `version` is a wildcard, and `libobs-recorder` had to be pinned to a branch:
-# the fork carried only inherited upstream libobs tags, none of which covered
-# the branch we build from.
-#
-# It carries `tag = "v2.0.0"` and `version = "2.0.0"` now, so the one known
-# wildcard is gone and the key can do what it is for. Leaving it at `warn`
-# afterwards would have let the next one in unnoticed, which is the whole
-# reason the flip was written into WS1.7's definition of done rather than
-# left as tidying.
+# `deny` since WS1.7: a dependency with no `version` is a wildcard, and one
+# let in unnoticed is the next one nobody argued for.
 wildcards = "deny"
-
-# The fork's five manifests say `license = "GPL-2.0"`, which is a deprecated
-# SPDX identifier (the current spellings are `GPL-2.0-only` and
-# `GPL-2.0-or-later`). cargo-deny warns about it on every run and still
-# matches the exceptions above. It is the fork's manifest, not ours, and WS8
-# deletes the dependency — so it is left alone rather than carried as a patch.
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# The libobs capture backend's fork, pinned by tag (`v2.0.0`) in `Cargo.toml`
-# and to the exact revision in `Cargo.lock`. WS8 deletes it with libobs.
-allow-git = ["https://github.com/NinjaGoldfinch/libobs-recorder.git"]
+# No git dependencies: every crate comes from crates.io.

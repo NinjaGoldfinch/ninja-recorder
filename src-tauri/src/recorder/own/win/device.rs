@@ -63,7 +63,7 @@ pub fn qpc_hns() -> i64 {
 ///
 /// **Checked before the first MF call, every time.** `mfplat.dll` is
 /// delay-loaded (`build.rs`), so a Windows N edition without the Media
-/// Feature Pack can still start the app and record on libobs. The price is
+/// Feature Pack can still start the app and use its library. The price is
 /// that calling an MF function there would raise an exception from the
 /// delay-load helper instead of returning an error, so nothing may reach one
 /// until this has said yes.

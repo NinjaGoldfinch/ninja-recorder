@@ -1,10 +1,9 @@
 //! Every written track: each one's sources summed on the video's timeline,
 //! with no Windows in it (#238, and every track since #239).
 //!
-//! The libobs backend hands each source to libobs' mixer. The own backend
-//! captures each source itself (DEVELOPMENT.md §2.5, "The own backend
-//! captures each source itself"), so it mixes them itself too, and does it
-//! here so the whole of it is a unit test:
+//! The own backend captures each source itself (DEVELOPMENT.md §2.5, "The own
+//! backend captures each source itself"), so it mixes them itself too, and
+//! does it here so the whole of it is a unit test:
 //!
 //! - **Every source is aligned before it is mixed.** A source's packets go
 //!   through its own [`Feed`] and so its own `clock::Aligner`, which places

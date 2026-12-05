@@ -1,6 +1,6 @@
 //! What gets captured, and which mp4 audio track it lands on.
 //!
-//! Deliberately libobs-free, like the rest of this module's public surface
+//! Deliberately backend-free, like the rest of this module's public surface
 //! (see the header of `recorder/mod.rs`): these types cross the Tauri command
 //! boundary to the settings UI, get persisted into `settings_kv` and
 //! `recordings.audio_tracks_json`, and are unit-tested on macOS where no
@@ -27,13 +27,11 @@ pub const DISCORD_EXE: &str = "Discord.exe";
 /// (the largest is four: the mix and three stems), but a `Custom` layout
 /// arrives from a settings row and has to be bounded somewhere, since every
 /// track costs an encoder and a mix for the whole recording. Six leaves room
-/// for a custom layout with a stem per source kind and then some. The libobs
-/// backend, while it ships, cannot write more than six either, so raising
-/// this waits for #51 regardless.
+/// for a custom layout with a stem per source kind and then some.
 pub const MAX_TRACKS: usize = 6;
 
-/// One capturable audio source. Each maps to exactly one libobs source object
-/// in the Windows backend; the mapping lives there, not here.
+/// One capturable audio source. Each maps to exactly one capture in the
+/// Windows backend; the mapping lives there, not here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AudioSourceKind {
@@ -60,7 +58,7 @@ impl AudioSourceKind {
     /// one — asserted in the tests below rather than left to review.
     ///
     /// Test-only: nothing in the capture path branches on it, because the
-    /// backend hands every source to libobs the same way.
+    /// backend treats every source the same way.
     #[cfg(test)]
     pub fn is_microphone(&self) -> bool {
         matches!(self, Self::Microphone { .. })
@@ -333,8 +331,8 @@ mod tests {
             let layout = preset.layout();
             layout.validate().unwrap_or_else(|e| panic!("{preset:?}: {e}"));
 
-            // libobs stops at the first unbound output track, so a hole in
-            // the track list silently truncates the file to one track.
+            // A source that feeds no track is captured for nothing, and a
+            // preset that names it would promise a stem the file lacks.
             for i in 0..layout.sources.len() {
                 assert!(
                     layout.tracks.iter().any(|t| t.sources.contains(&i)),

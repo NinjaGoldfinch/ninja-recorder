@@ -1,22 +1,19 @@
 //! Capture backend abstraction. Every recording implementation — the real
-//! libobs backend (Windows) and the stub used everywhere else —
-//! lives behind this trait. Nothing above this module may depend on libobs
-//! types directly; see DEVELOPMENT.md §2.2.
+//! backend in `own` (Windows) and the stub used everywhere else — lives behind
+//! this trait. Nothing above this module may depend on a backend's own types
+//! directly; see DEVELOPMENT.md §2.2.
 
 pub mod audio;
-pub mod backend;
 pub mod devices;
-#[cfg(target_os = "windows")]
-pub mod libobs;
-// The own backend (Option B), the default since #243. Compiled on every
+// The capture backend: WGC → D3D11 → Media Foundation. Compiled on every
 // platform so its pure core is tested everywhere; only `own::win` is gated to
 // Windows.
 pub mod own;
-// The game window's lookup, shared by both Windows backends.
+// The game window's lookup.
 #[cfg(target_os = "windows")]
 pub mod window;
-// The kill-on-close job both Windows backends put their worker in (#307).
-// Not behind `cfg`: which PIDs to put in it is pure, and tested everywhere.
+// The kill-on-close job the backend puts its capture worker in (#307).
+#[cfg(target_os = "windows")]
 pub mod job;
 // The faststart remux. Not behind a backend's `cfg`: startup recovery
 // remuxes a killed recording whichever backend wrote it.
@@ -49,7 +46,7 @@ pub struct RecordConfig {
     pub output_dir: PathBuf,
     /// Filename without extension; the backend chooses the container.
     pub file_stem: String,
-    /// Only the libobs backend acts on this — `StubRecorder` captures
+    /// Only the Windows backend acts on this — `StubRecorder` captures
     /// nothing — so it's legitimately unread on every other platform, same
     /// as `RecorderError::Backend` below.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -62,8 +59,8 @@ impl RecordConfig {
     ///
     /// **A prediction, not a promise.** The trait lets a backend choose its
     /// own container, and only `Recorder::stop`'s `RecordingOutput::path`
-    /// says what was actually written. Both shipped backends derive the path
-    /// exactly this way and call this method to do it, which is the point:
+    /// says what was actually written. The shipped backend derives the path
+    /// exactly this way and calls this method to do it, which is the point:
     /// the `{stem}.mp4` rule now lives in one place instead of three.
     ///
     /// The supervisor uses it to insert a `recordings` row when recording
@@ -110,10 +107,11 @@ pub enum RecorderError {
     NotRecording,
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
-    /// Capture-backend failure that isn't one of the above — libobs/IPC
-    /// errors, no usable hardware encoder found, etc. Carries a message
-    /// rather than the backend's own error type so this enum (and every
-    /// caller matching on it) stays libobs-free per this module's header.
+    /// Capture-backend failure that isn't one of the above — a capture
+    /// worker or IPC error, an encoder that would not start, etc. Carries a
+    /// message rather than the backend's own error type so this enum (and
+    /// every caller matching on it) stays backend-free per this module's
+    /// header.
     /// Only constructed by the Windows backend — `StubRecorder` never
     /// fails this way — so it's legitimately dead code on every other
     /// platform.
@@ -129,24 +127,31 @@ pub trait Recorder: Send {
     fn stop(&mut self) -> Result<RecordingOutput, RecorderError>;
     fn is_recording(&self) -> bool;
     /// Which backend is actually live, for diagnostics. Which one you get
-    /// is decided at runtime (`daemon::backends`, through `backend::choose`)
-    /// by target OS, by the `capture_backend` setting *and* by whether the
-    /// chosen backend can be built, so it can't be inferred from
-    /// `cfg!` at the call site — the dev portal and any future
-    /// user-facing "recording unavailable" message both need to ask the
-    /// object itself. `FailedRecorder` folds its init error in here,
-    /// which is why this returns an owned `String`.
+    /// is decided at runtime (`daemon::build_recorder`) by target OS *and*
+    /// by whether the backend can be built here, so it can't be inferred
+    /// from `cfg!` at the call site — the dev portal and the Settings row
+    /// both need to ask the object itself. `FailedRecorder` folds its init
+    /// error in here, which is why this returns an owned `String`.
     fn backend_name(&self) -> String;
 
     /// Why this backend is encoding video in software, or `None` when it is
     /// not, which the UI shows as a notice about the extra CPU
-    /// (DEVELOPMENT.md §2.4). Only the own backend can: libobs refuses rather
-    /// than fall back. A value beside `backend_name` rather than a parse of
+    /// (DEVELOPMENT.md §2.4). A value beside `backend_name` rather than a parse of
     /// it, so the wording of that string stays free to change; the reason is
     /// the same one it names, so the two cannot disagree about why (#296).
     ///
     /// Default `None`.
     fn software_encoding(&self) -> Option<String> {
+        None
+    }
+
+    /// Why this backend will refuse every recording, or `None` when it can
+    /// record. Only `FailedRecorder` answers: the UI shows the reason as a
+    /// warning that nothing will be recorded. A value beside `backend_name`
+    /// for the reason `software_encoding` is one.
+    ///
+    /// Default `None`.
+    fn unavailable(&self) -> Option<String> {
         None
     }
 
@@ -238,32 +243,46 @@ pub trait Recorder: Send {
     /// last asked — the supervisor calls this every few Live Client polls
     /// while a recording runs.
     ///
-    /// For the libobs backend this is the whole of how the worker's output
-    /// moves mid-game: its info and warnings come up the IPC pipe and are
-    /// only read while a command waits for its reply, so a long recording
-    /// with no commands leaves them sitting in the pipe (#221).
+    /// For a backend whose worker's output is only read while a command
+    /// waits for its reply, this is what moves it mid-game. The shipped
+    /// backend's worker writes its own log, so it leaves the default.
     ///
     /// Infallible and best-effort, like `release`: it must never be the
     /// reason a recording stops. Default no-op.
     fn collect_output(&mut self) {}
 }
 
+/// What Settings shows about capture: the backend that is live, and anything
+/// about it a person should know before a game.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+pub struct CaptureStatus {
+    /// What the live backend says it is (`Recorder::backend_name`), e.g.
+    /// `own (ready: …)` or `unavailable (…)`.
+    pub active: String,
+    /// Why the live backend is encoding video in software, or `null` when it
+    /// is not (`Recorder::software_encoding`): recording then costs
+    /// noticeably more CPU, and Settings shows a notice with this reason
+    /// while it is set (DEVELOPMENT.md §2.4). The same reason `active` gives
+    /// after "because", so the two lines cannot disagree (#296).
+    pub software_encoding: Option<String>,
+    /// Why nothing will be recorded here, or `null` when capture can run
+    /// (`Recorder::unavailable`): a Windows below the backend's floor. A
+    /// reason rather than a flag, because a bare "unavailable" gives nobody
+    /// anything to act on.
+    pub unavailable: Option<String>,
+}
+
 /// A backend that refuses, and says why.
 ///
-/// Three callers. It stands in for the real backend when that cannot be
-/// brought up (Windows only, see `libobs::LibObsRecorder::new`), because
+/// Two callers. It stands in for the real backend where that cannot be built
+/// (`daemon::build_recorder`: a Windows below the backend's OS floor), because
 /// startup must not fail just because capture is unavailable: LCU polling, the
 /// VOD library and the review UI do not depend on it, so the app should open
-/// and surface the original error only if the user tries to record.
+/// and say why nothing will be recorded.
 ///
 /// And it is what the **UI process** holds, where refusing is the correct
 /// behaviour rather than a degraded one: that process does not record, and
 /// `StubRecorder` would fabricate a file instead of saying so.
-///
-/// And since WS1.7 it is what the `capture_backend` setting gets when it names
-/// a backend this build cannot construct (`backend::construct`), which is the
-/// own backend off Windows or below its OS floor. Refused with the reason,
-/// never recorded on the other backend in its place.
 pub struct FailedRecorder(pub String);
 
 impl Recorder for FailedRecorder {
@@ -281,5 +300,9 @@ impl Recorder for FailedRecorder {
 
     fn backend_name(&self) -> String {
         format!("unavailable ({})", self.0)
+    }
+
+    fn unavailable(&self) -> Option<String> {
+        Some(self.0.clone())
     }
 }

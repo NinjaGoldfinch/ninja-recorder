@@ -47,6 +47,12 @@ every single tick.
 
 ### 2.1 Decision: embed libobs
 
+> **Removed (#51).** libobs was embedded from v1 until the own backend (§16)
+> replaced it, and nothing in the tree links it now. What follows is the
+> decision as it was made, kept because later sections lean on it. The audit
+> and the order of the licence change are in
+> [docs/licensing.md](docs/licensing.md).
+
 We embed **libobs as a library**, rather than "control an installed OBS via obs-websocket" (requires the user to install/configure OBS; bad product) or writing it fully from scratch (see §2.3).
 
 libobs gives us, solved: frame pacing, WASAPI loopback audio capture, audio/video sync, hardware encoder integration, MP4/MKV muxing, and the WGC capture source. These are months of subtle drift bugs we do not want to own.
@@ -211,8 +217,9 @@ Implemented in `src-tauri/src/recorder/`: `Recorder`, `RecordConfig`, `RecorderE
 
 ### 2.4 Encoding defaults
 
-- Detect encoder: NVENC → AMF → QSV. **The two backends differ on what
-  happens with none of them:**
+- Detect encoder: NVENC → AMF → QSV. **The two backends differed on what
+  happens with none of them** (libobs was removed in #51, so the own
+  backend's rule is the one in force):
   - **libobs refuses**, with a warning (no silent x264 fallback on the
     gameplay machine). Unchanged.
   - **The own backend falls back to Microsoft's software H.264 MFT, visibly.**
@@ -230,7 +237,7 @@ Implemented in `src-tauri/src/recorder/`: `Recorder`, `RecordConfig`, `RecorderE
     a notice about the extra CPU. The notice is driven by its own field,
     not by parsing that name: `Recorder::software_encoding` (the reason, or
     `None`; only `OwnRecorder` overrides it) reaches the UI as
-    `CaptureBackendStatus::software_encoding`. It carries the same reason
+    `CaptureStatus::software_encoding`. It carries the same reason
     `backend_name` gives after "because", so the notice cannot blame a
     missing hardware encoder under an "In use now" line that says software
     was forced (#296). The `warn` line is written once per decision, not
@@ -2160,7 +2167,8 @@ Three were found by using the app, one at a time, months apart:
   (#151).
 
 (A fourth seam arrived later and was set in the daemon from the start: the
-capture backends `set_capture_backend` chooses between, WS1.7, #11.)
+capture backends `set_capture_backend` chose between, WS1.7, #11. It went
+with libobs in #51.)
 
 The pattern is worth naming because it is not a bug in any of those three. It
 is one consequence of a correct change, arriving three times, in code that
@@ -2550,6 +2558,10 @@ Levels include and tags exclude, which looks inconsistent and is not. Levels are
 
 ### The libobs worker's log
 
+> **Removed with libobs (#51).** The worker, its log files and the routing
+> that fed them are gone. `daemon::log_bridge` now only passes our
+> dependencies' warnings and errors to `daemon.log`. What follows is history.
+
 libobs does not run in this process. `libobs-recorder` spawns
 `extprocess_recorder.exe` and calls `obs_startup` **there**, so
 `base_set_log_handler` called from here would attach a handler to a libobs
@@ -2815,6 +2827,12 @@ updatable bundle format. The updater wants a `.app.tar.gz`, which is a second
 bundle target and a second signing path, not a line in the matrix.
 
 ### The capture backend has to be shut down first
+
+> **Since #51** the only capture worker runs the main executable, so the
+> installer's own by-name kill ends it, and the hooks no longer stop anything.
+> They remove the `libobs\` folder an earlier release installed, after an
+> install and after an uninstall. What follows is why a worker was once
+> stopped by path, kept as the record of #220 and #308.
 
 **An installer cannot overwrite a file another process holds open, and the
 capture backend is another process.** libobs runs out-of-process (§2.2) and
@@ -3501,6 +3519,14 @@ edit list (neither did the sink writer's). All three are §11.7 rows.
 
 ### The switch, and when it applies
 
+> **Removed with libobs (#51).** There is one backend and no `capture_backend`
+> setting: `daemon::build_recorder` builds the own backend, or a
+> `FailedRecorder` with the reason on a Windows below its floor, and a stored
+> row is never read. The Settings row survives as a read-only status
+> (`get_capture_status`, `recorder::CaptureStatus`), because §2.4's
+> software-encoding notice and the "nothing will be recorded" warning live
+> there. The rest of this section is the history of the switch.
+
 WS1.7's `capture_backend` setting, built ahead of the backend it switches to.
 The plan keeps libobs selectable for exactly one release after Option B
 ships, so that a recording Option B gets wrong has a fallback a user can pick
@@ -3980,8 +4006,8 @@ this could not previously separate.
 every key the daemon re-reads when it needs it. `capture_backend` is the first
 key where writing the row is not the change: the daemon has to validate it
 against what this build can construct, refuse it mid-game, and replace a live
-`Recorder`. So it has a `get_capture_backend`/`set_capture_backend` pair
-(WS1.7), and the setter returns the daemon's state afterwards rather than an
+`Recorder`. So it had a `get_capture_backend`/`set_capture_backend` pair
+(WS1.7, removed with libobs in #51), and the setter returned the daemon's state afterwards rather than an
 acknowledgement, the shape `set_autostart` already has. The next setting that
 has to take effect in the daemon rather than be read by it should follow that
 shape, not `set_ui_pref`'s. The reasoning is §16's "The switch, and when it

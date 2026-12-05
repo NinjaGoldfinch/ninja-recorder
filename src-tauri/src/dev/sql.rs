@@ -169,7 +169,7 @@ fn run_sql(ctx: &crate::core::Ctx, sql: &str) -> Result<QueryResult, String> {
 
     if returns_rows(sql) {
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
-        let columns: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
+        let columns: Vec<String> = stmt.column_names().map(|c| c.to_string()).collect();
         let width = columns.len();
 
         let rows = stmt

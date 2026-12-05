@@ -1,44 +1,15 @@
-//! Locating the League game window and reading its client-area size, for
-//! both Windows backends: libobs names the window to its worker, and the own
-//! backend hands it to Windows.Graphics.Capture. One copy, so the two cannot
-//! disagree about which window the game is (DEVELOPMENT.md §2.4: "resolution
-//! follows the game window").
+//! Locating the League game window and reading its client-area size, for the
+//! capture backend, which hands the window to Windows.Graphics.Capture
+//! (DEVELOPMENT.md §2.4: "resolution follows the game window").
 //!
-//! These identifiers (title/class/process) are the same ones the reference
-//! implementation uses — see DEVELOPMENT.md §2.1 — and are stable across
-//! League's client versions; only the title is locale-dependent, which is
-//! why the libobs backend's `Window` matching is configured to prioritize the
-//! process name over the title, and why the own backend looks the window up
-//! by class alone.
+//! The window is looked up by class alone: the class is stable across
+//! League's client versions and locales, and the title is translated in some.
 
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowA, FindWindowW, GetClientRect, IsIconic};
-use windows::core::{PCSTR, w};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetClientRect, IsIconic};
+use windows::core::w;
 
-pub const WINDOW_TITLE: &str = "League of Legends (TM) Client";
 pub const WINDOW_CLASS: &str = "RiotWindowClass";
-pub const WINDOW_PROCESS: &str = "League of Legends.exe";
-
-/// Finds the running League game window by class and title, if any. `None`
-/// doesn't necessarily mean the game isn't running — the window can take a
-/// moment to appear after Live Client Data starts responding, which is what
-/// triggers `Recorder::start` (DEVELOPMENT.md §3.4).
-pub fn find_window() -> Option<HWND> {
-    // Win32 title/class strings are ANSI (`FindWindowA`) and must be
-    // null-terminated; `PCSTR` borrows these buffers so they need to
-    // outlive the call.
-    let mut title = WINDOW_TITLE.to_owned();
-    title.push('\0');
-    let mut class = WINDOW_CLASS.to_owned();
-    class.push('\0');
-
-    let class_ptr = PCSTR(class.as_ptr());
-    let title_ptr = PCSTR(title.as_ptr());
-
-    // SAFETY: both pointers are to NUL-terminated buffers that outlive the
-    // call; a missing window is an error result, not undefined behaviour.
-    unsafe { FindWindowA(class_ptr, title_ptr) }.ok()
-}
 
 /// The game window by class alone. The title is translated in some locales
 /// and the class is not, so this is the lookup that finds it everywhere.
@@ -49,7 +20,7 @@ pub fn find_by_class() -> Option<HWND> {
 
 /// The width and height of `hwnd`'s client area in pixels, or `None` while
 /// there is nothing there worth capturing: the window is minimised, the call
-/// failed, or either side is shorter than `MIN_SIDE`. Both callers poll
+/// failed, or either side is shorter than `MIN_SIDE`. Its caller polls
 /// this until it answers, so `None` means "not yet", never "give up".
 ///
 /// - **Minimised.** Checked first, with [`IsIconic`][isiconic]. A minimised
@@ -82,8 +53,7 @@ pub fn find_by_class() -> Option<HWND> {
 /// its event loop, but the daemon, where the recorder runs, builds no Tauri
 /// app and sets nothing. So on a display scaled above 100% this can be smaller
 /// than the game's real pixel size. The own backend only asks whether a size
-/// exists, so that does not reach it. The libobs backend uses the value as its
-/// output resolution, and #51 deletes that caller.
+/// exists, so that does not reach it.
 ///
 /// [getclientrect]: https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclientrect
 /// [isiconic]: https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-isiconic

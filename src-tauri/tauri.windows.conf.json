@@ -1,7 +1,7 @@
 {
   "bundle": {
     "resources": {
-      "target/libobs": "libobs",
+      "target/ffmpeg": "ffmpeg",
       "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
     },
     "windows": {

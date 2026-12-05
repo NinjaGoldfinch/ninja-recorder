@@ -45,7 +45,6 @@ const lowSpace = $derived((health?.free_bytes ?? Number.POSITIVE_INFINITY) < 102
     <KeyValues
       pairs={[
         ["Live backend", recorder?.backend],
-        ["Setting", recorder?.configured],
         ["Capturing", health.is_recording ? "yes" : "no"],
         ["Current file", recorder?.current_file],
         ["Capture worker", workerState(recorder?.worker_running)],

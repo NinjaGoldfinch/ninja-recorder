@@ -13,8 +13,8 @@
 //!   what process loopback asserts (`loopback.rs`).
 //! - **The default microphone is the communications one.** `eCapture` with
 //!   `eCommunications`, as the picker's "Windows default" entry resolves it
-//!   (`recorder/devices.rs`) and as libobs does for an input whose id is
-//!   "default", so the two backends open the same microphone. A configured
+//!   (`recorder/devices.rs`), so the picker and the recording mean the same
+//!   microphone. A configured
 //!   device is opened by the id the picker stored, through `GetDevice`.
 //!
 //! **The desktop needs a keep-alive.** A render endpoint in loopback

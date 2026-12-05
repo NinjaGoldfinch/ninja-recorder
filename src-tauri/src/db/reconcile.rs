@@ -22,8 +22,8 @@
 //! **A file the own backend wrote is repaired in Rust first** (#239):
 //! `mp4::write::repair` cuts it to its last whole fragment and appends the
 //! `mfra` the killed writer never did, which needs no ffmpeg. It refuses any
-//! file it did not write, so a libobs recording goes straight to the remux,
-//! as it always has. A repaired file is then remuxed like any other, because
+//! file it did not write, so a recording an earlier release's backend made
+//! goes straight to the remux, as it always has. A repaired file is then remuxed like any other, because
 //! a clean stop remuxes too, until the review player is shown to seek an
 //! `mfra` file (DEVELOPMENT.md §2.5).
 //!
@@ -268,7 +268,8 @@ pub fn recovery_action(summary: &Summary) -> RecoveryAction {
 /// changes that number.
 fn repair(path: &Path, ffmpeg: Option<&Path>, metadata: &std::fs::Metadata) -> Option<usize> {
     // Ours (the own backend's), or not: `repair` answers by refusing a file
-    // it did not write, which is the libobs case and needs no log line.
+    // it did not write, which is an earlier release's recording and needs no
+    // log line.
     if let Ok(r) = crate::mp4::write::repair(path)
         && !r.already_complete
     {
@@ -804,7 +805,7 @@ mod tests {
         recovery_action(&crate::mp4::summarize(&mut std::io::Cursor::new(bytes)).unwrap())
     }
 
-    /// A clean libobs stop that died before its remux: the fragments are all
+    /// A clean stop that died before its remux: the fragments are all
     /// there, the index is not up front.
     #[test]
     fn a_finished_fragmented_file_is_remuxed() {

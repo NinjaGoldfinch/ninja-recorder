@@ -1,7 +1,8 @@
 //! The own capture backend — WGC → D3D11 → Media Foundation.
 //!
-//! **The default capture backend since #243.** WS1.6 built it in pieces (the
-//! plan is the comment on #10). It records the game
+//! **The capture backend**, the default since #243 and the only one since the
+//! backend earlier releases recorded with was removed. WS1.6 built it in
+//! pieces (the plan is the comment on #10). It records the game
 //! window's video and every source the audio preset names (the game by
 //! process loopback since #237; the microphone, the desktop and applications
 //! such as Discord since #238), each on the video's clock, into one
@@ -10,15 +11,12 @@
 //! transforms driven directly, and the file is written by our own MP4 writer
 //! (`crate::mp4::write`), because Media Foundation's sink writer holds one
 //! audio stream (DEVELOPMENT.md §2.5).
-//! A missing `capture_backend` setting means this backend; a stored `libobs`
-//! row keeps libobs, and Settings → Advanced switches between them in every
-//! build (DEVELOPMENT.md §16, "The switch, and when it applies").
 //!
-//! This is Option B, the *target* backend: it is what removes libobs, and
-//! removing libobs is what allows the licence to change at v2.1. It plugs in
-//! behind the `Recorder` trait in `recorder/mod.rs` exactly as
-//! `recorder/libobs/` and `recorder/stub.rs` do, and nothing above the trait
-//! learns which one is linked.
+//! This is the plan's Option B: written from Microsoft's documentation, with
+//! nothing under a copyleft licence linked in, which is what allows the
+//! licence to change (docs/licensing.md). It plugs in behind the `Recorder`
+//! trait in `recorder/mod.rs` exactly as `recorder/stub.rs` does, and nothing
+//! above the trait learns which one is linked.
 //!
 //! Split the way `spikes/p0c-video` is: the pure modules are compiled and
 //! unit-tested on every platform, and only `win/` is gated to Windows.
@@ -73,14 +71,8 @@
 //! 2. D3D11 for the texture path.
 //! 3. Media Foundation for H.264/AAC into fragmented MP4.
 //! 4. Process loopback for per-application game audio — P0c stage 1, proved
-//!    by `spikes/p0c-audio`. The libobs fork calls the same Windows API, so
-//!    its result decides whether *either* backend can isolate game audio,
-//!    not whether Option B can replace libobs (DEVELOPMENT.md §16). WASAPI
-//!    endpoints for the microphone and the desktop, as `spikes/p0c-video`
-//!    captured them.
-//!
-//! `recorder/libobs/` stays as the fallback and as a selectable second backend
-//! for exactly one release. WS8 deletes it.
+//!    by `spikes/p0c-audio` (DEVELOPMENT.md §16). WASAPI endpoints for the
+//!    microphone and the desktop, as `spikes/p0c-video` captured them.
 
 // Only `own::win` calls these, so outside the tests on a non-Windows host
 // they are dead code; and some items in `clock`, `pcm`, `root` and `select`

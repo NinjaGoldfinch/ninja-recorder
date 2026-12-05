@@ -61,10 +61,8 @@ export interface RetentionPolicy {
  * the `Recorder`; `dev_env_info` answers from the UI, which records nothing.
  */
 export interface DevRecorderView {
-  /** `Recorder::backend_name`, e.g. `own (ready: NVIDIA ...)` or `libobs (idle)`. */
+  /** `Recorder::backend_name`, e.g. `own (ready: NVIDIA ...)` or `unavailable (...)`. */
   backend: string;
-  /** The `capture_backend` setting: `libobs` or `own`. */
-  configured: string;
   current_file: string | null;
   /** `null` for a backend with no capture worker, which is not "down". */
   worker_running: boolean | null;

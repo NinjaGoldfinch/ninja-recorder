@@ -4,7 +4,7 @@ import { finalizedLine, lcuLine } from "../settings/about";
 import { setAboutGameState, setAboutLastFinalized, setAboutLcu } from "./about.svelte";
 import { setClientFailed, setClientGame, setClientLcu } from "./client.svelte";
 import { refreshDiskUsage, refreshLibrary } from "./library.svelte";
-import { refreshCaptureBackend } from "./settings.svelte";
+import { refreshCaptureStatus } from "./settings.svelte";
 import { refreshUpdateStatus } from "./update.svelte";
 
 // The two Tauri events the backend pushes (`library-changed`,
@@ -102,7 +102,7 @@ async function pollOnce(): Promise<GameState> {
   // The same edge is when the capture backend's answer moves: the own backend
   // learns its encoder when the client opens, which is when Settings can
   // first say it is encoding in software.
-  if (changed) void refreshCaptureBackend();
+  if (changed) void refreshCaptureStatus();
 
   // A finished game should appear on its own. Derived from the two edges
   // already in the payload rather than polling `list_recordings`, which

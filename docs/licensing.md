@@ -13,7 +13,13 @@ came with it. This file is the audit, done against that record.
 decision is made, **MIT at v2.1**
 ([#66](https://github.com/NinjaGoldfinch/ninja-recorder/issues/66)), and it
 lands in the order below. Every date and count on this page is as of the audit
-on **2026-09-26**, against `origin/main` at `08051d0`.
+on **2026-09-26**, against `origin/main` at `08051d0`, unless it says
+otherwise.
+
+**Where it stands: #51 is done.** libobs, its staging, its `deny.toml`
+exceptions and the switch between the two backends have been deleted, and the
+checklist in section 2 is ticked against what was done. The next step is #52,
+the licence commit, which is the owner's to make.
 
 This page records facts and cites the files behind them. **It is not legal
 advice**, and where a question is a legal one rather than a factual one it says
@@ -184,46 +190,26 @@ source files cited as references. It leaves out `docs/`, `DEVELOPMENT.md` and
 `README.md`, because a history of why libobs was used and then removed is
 allowed to name it, and it leaves out `Cargo.lock`, which regenerates.
 
-**Today it returns 134 lines in 20 files.** The audit counted 133 in 22;
-#277 then added `about.toml`'s notice entries for the fork's crates and
-`scripts/notices.mjs`'s note about the libobs runtime (six lines),
-#269 added `own/worker/serve.rs`'s mention of a libobs-recorder PR (one), and
-#286 re-cited the own backend's four comments that leaned on libobs or
-OBS (six lines, five files: 140 before it, 134 after):
-
-| Lines | File |
-|---:|---|
-| 39 | `src-tauri/src/recorder/libobs/mod.rs` |
-| 20 | `src-tauri/src/daemon/log_bridge.rs` |
-| 14 | `.github/workflows/ci.yml` |
-| 13 | `src-tauri/deny.toml` |
-| 11 | `scripts/libobs-keep.txt` |
-| 9 | `src-tauri/src/recorder/libobs/worker_log.rs` |
-| 5 | `src-tauri/about.toml` |
-| 4 | `src-tauri/nsis/installer-hooks.nsh` |
-| 3 | `src-tauri/src/daemon/mod.rs` |
-| 3 | `src-tauri/Cargo.toml` |
-| 2 | `src-tauri/src/lib.rs` |
-| 2 | `src-tauri/build.rs` |
-| 2 | `scripts/trim-libobs.ps1` |
-| 1 each | `recorder/own/win/mod.rs`, `recorder/own/worker/serve.rs`, `recorder/mod.rs`, `recorder/libobs/window.rs`, `spikes/p0c-audio/src/main.rs`, `scripts/notices.mjs`, `.github/dependabot.yml` |
-
-Every line left is either the libobs backend itself, its staging and
-notices, or a sentence about the fork in a file #51 already rewrites, so
-all of it goes with #51.
-
-After #51 it must return nothing.
+**It returns nothing now.** Before #51 it returned 134 lines in 20 files, all
+of them the libobs backend itself, its staging and notices, or a sentence
+about the fork in a file #51 rewrote.
 
 **The grep does not catch `recorder/window.rs`**, which is derived from
 league_record rather than from the fork and uses none of the fork's names. It
 is its own checklist item below.
 
-**The word `libobs` itself will survive in code, on purpose.** #51 requires a
-stored `capture_backend = libobs` row to read back as `own`, so the setting's
-parser keeps that one string. `git grep -n -i libobs -- src-tauri/src src`
-should, after #51, find only that parser and its test.
+**The word `libobs` itself survives in code in two places, on purpose.** #51
+deleted the `capture_backend` setting with the switch, so nothing parses the
+value any more, and a stored `capture_backend = libobs` row is simply never
+read. `git grep -n -i libobs -- src-tauri/src src` finds only the two tests
+that pin what is left of it: `db`'s, that a library carrying that row opens and
+reads like any other, and `daemon`'s, that the installer hooks still remove
+the `libobs\` folder an earlier release installed.
 
 ### Checklist for #51
+
+**Done.** Each box below is ticked against the tree after #51, with a note
+where what was done differs from what the item asked for.
 
 Each item is classified one of three ways. **Delete** means #51 removes it and
 nothing replaces it. **Rewrite from Microsoft's docs** means the own backend
@@ -233,74 +219,93 @@ only the reference goes.
 
 #### The libobs backend itself
 
-- [ ] **Delete** `src-tauri/src/recorder/libobs/mod.rs`. It is written against
+- [x] **Delete** `src-tauri/src/recorder/libobs/mod.rs`. It is written against
       the fork's API throughout (`libobs_recorder::Recorder`,
       `RecorderSettings`, `Window`, `Encoder::JIM_NVENC` and the rest), and its
       header says it was "written and reviewed against the reference
       implementation's actual working code".
-- [ ] **Delete** `recorder/libobs/window.rs`, the adapter to the fork's
+- [x] **Delete** `recorder/libobs/window.rs`, the adapter to the fork's
       `Resolution`.
-- [ ] **Delete** `recorder/libobs/worker_log.rs`. It exists to capture the
+- [x] **Delete** `recorder/libobs/worker_log.rs`. It exists to capture the
       fork's worker output, and it cites libobs's `def_log_handler` and
       `base_set_log_handler`.
-- [ ] **Delete** `pub mod libobs;` in `recorder/mod.rs`, and the doc comments in
+- [x] **Delete** `pub mod libobs;` in `recorder/mod.rs`, and the doc comments in
       `recorder/mod.rs` and `recorder/own/win/mod.rs` that name
       `LibObsRecorder`.
-- [ ] **Delete** the `libobs-recorder` dependency and its comment in
+- [x] **Delete** the `libobs-recorder` dependency and its comment in
       `src-tauri/Cargo.toml`. The pin is `v2.0.0` today, with a `v2.0.1` bump
       pending for libobs-recorder#1.
-- [ ] **Delete** the fork's block in `src-tauri/deny.toml`: the five
+- [x] **Delete** the fork's block in `src-tauri/deny.toml`: the five
       `[[licenses.exceptions]]` entries and the `[sources] allow-git` URL. Then
       `cargo deny check` has to stay green, which is #51's exit criterion.
-- [ ] **Delete** `.github/dependabot.yml`'s `ignore` entry for
+- [x] **Delete** `.github/dependabot.yml`'s `ignore` entry for
       `libobs-recorder`.
 
 #### Logging
 
-- [ ] **Delete** `daemon/log_bridge.rs`'s capture routing:
+- [x] **Delete** `daemon/log_bridge.rs`'s capture routing:
       `CAPTURE_CRATES` (`ipc_link`, `libobs_recorder`, `intprocess_recorder`),
       `WORKER_LINE_PREFIX` (`"[rec]: "`, which is `ipc-link`'s wire format) and
       the `libobs` tag. If nothing else logs through the `log` facade, the
       bridge and `Cargo.toml`'s `log` dependency go with them. That dependency's
       comment says it is there for the capture crates.
-- [ ] **Delete** `log.rs`'s `libobs_file_names`, the `libobs.log` and
+
+      **The bridge stays.** Other dependencies log through the facade too (the
+      HTTP, TLS and WebSocket stacks), and the bridge already let their
+      warnings and errors through. That is all it does now.
+- [x] **Delete** `log.rs`'s `libobs_file_names`, the `libobs.log` and
       `libobs-devtools.log` files, and their rotation, as well as the Log panel's
       and the diagnostics tests' references to them.
 
 #### Staging, bundling and install
 
-- [ ] **Move ffmpeg out of `libobs\` first**, before anything else in this
+- [x] **Move ffmpeg out of `libobs\` first**, before anything else in this
       group. See [section 3](#moving-it-out-of-libobs-before-51). Otherwise the
       faststart remux and startup recovery stop silently.
-- [ ] **Delete** `ci.yml`'s "Resolve libobs backend revision" and "Stage libobs
+- [x] **Delete** `ci.yml`'s "Resolve libobs backend revision" and "Stage libobs
       capture backend" steps, the libobs part of the cache key, the
       `libobs_trim` dispatch input, the `LIBOBS_TRIM` env and the two trim
       steps, and the `-libobs-trim` artifact suffix.
-- [ ] **Delete** `scripts/libobs-keep.txt` and `scripts/trim-libobs.ps1`. The
+- [x] **Delete** `scripts/libobs-keep.txt` and `scripts/trim-libobs.ps1`. The
       keep-list names files in libobs's distribution and cites
       `intprocess-recorder`'s `GRAPHICS_MODULE`. Both are facts about the fork,
       and neither is needed once there is nothing to trim.
-- [ ] **Delete** `tauri.windows.conf.json`'s `target/libobs` resource, and
+- [x] **Delete** `tauri.windows.conf.json`'s `target/libobs` resource, and
       `build.rs`'s `target/libobs` placeholder directory.
-- [ ] `src-tauri/nsis/installer-hooks.nsh`: **delete** `NR_WORKER`
+- [x] `src-tauri/nsis/installer-hooks.nsh`: **delete** `NR_WORKER`
       (`libobs\extprocess_recorder.exe`), the fork's binary, and the comments
       that name it, along with `daemon/mod.rs`'s test that pins it. The Restart
       Manager machinery (`RmStartSession`, `RmRegisterResources`, `RmGetList`)
       is **not derived**: the fork has no installer, and the calls are
       Microsoft's documented API. Keep it if #241's capture worker needs to be
       stopped the same way.
-- [ ] **Delete** `daemon/mod.rs`'s `libobs_worker()` and the
+
+      **It went too.** The own backend's worker runs the main executable, so
+      the template's by-name kill ends it, and nothing was left to call the
+      Restart Manager functions. What the hooks do now is remove the `libobs\`
+      folder an earlier release installed, after an install and after an
+      uninstall, since this release neither ships nor replaces it.
+- [x] **Delete** `daemon/mod.rs`'s `libobs_worker()` and the
       `CaptureBackend::Libobs` arms, and `lib.rs`'s comment about the
       out-of-process `extprocess_recorder.exe`.
 
 #### The `capture_backend` switch (not derived, deleted with the backend)
 
-- [ ] `recorder/backend.rs`, `set_capture_backend`/`get_capture_backend` in
+- [x] `recorder/backend.rs`, `set_capture_backend`/`get_capture_backend` in
       `core/dispatch.rs`, the Settings row (`Advanced.svelte`,
       `settings/capture.ts`, the store and their tests), the mock transport,
       and a regenerated contract. A stored `libobs` value must still read
       cleanly as `own`. This is our own code. It goes because what it switches
       between goes.
+
+      **The switch went; the status it also carried did not.** The row showed
+      three things besides the choice: the backend in use, the notice that it
+      is encoding in software, and the warning that nothing will be recorded.
+      DEVELOPMENT.md §2.4 requires the second, and the client card reads the
+      second and third. So `get_capture_backend` became `get_capture_status`,
+      which returns only those (`recorder::CaptureStatus`), and the row is
+      read-only. `set_capture_backend`, the setting, its `Db` accessors and
+      the `Backends` seam are gone, and nothing reads a stored row.
 
 #### Code the own backend keeps
 
@@ -434,28 +439,29 @@ only the reference goes.
       and [device roles](https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-roles),
       and by the fact that `own/win/audio/endpoint.rs` resolves it the same
       way.
-- [ ] **Not derived: the spikes' comments** (`spikes/p0c-audio/src/main.rs`
+- [x] **Not derived: the spikes' comments** (`spikes/p0c-audio/src/main.rs`
       line 6, and the five places in `spikes/p0c-audio/src/main.rs`,
       `spikes/p0c-video/src/main.rs` and `spikes/p0c-video/src/win/video.rs` that
       name `recorder/libobs/window.rs`). They describe the fork. They were not
       taken from it, and after #51 they point at a deleted file. Reword them to
       name `recorder/window.rs`.
-- [ ] **Not derived: `own/win/encode.rs`'s bitrates** (8 Mbps video, 160 kbps
+- [x] **Not derived: `own/win/encode.rs`'s bitrates** (8 Mbps video, 160 kbps
       AAC). Both are DEVELOPMENT.md §2.4's figures, chosen by this project. The
       comments that say "the libobs backend's `RateControl::CBR(8000)`, for
       parity" should cite §2.4 alone.
-- [ ] **Not derived: `mp4/`.** The fragmented-MP4 writer and reader are written
+- [x] **Not derived: `mp4/`.** The fragmented-MP4 writer and reader are written
       against ISO/IEC 14496-1, -3, -12 and -15, which they cite section by
       section. Its one libobs mention (`write.rs`) describes what the faststart
       remux sets on track 0.
 
 #### Documentation (after #51, not blocking the grep)
 
-- [ ] `docs/windows-verification.md` §8 (the trimmed libobs backend) and its
-      libobs rows: mark them historical rather than deleting them.
-- [ ] `DEVELOPMENT.md` §2.1, §2.3, §16: the decision history stays. Add a line
+- [x] `docs/windows-verification.md` §8 (the trimmed libobs backend) and its
+      libobs rows: mark them historical rather than deleting them. A note at
+      the top of that file says which sections are historical.
+- [x] `DEVELOPMENT.md` §2.1, §2.3, §16: the decision history stays. Add a line
       where it helps saying the backend was removed in v2.1.
-- [ ] `docs/architecture.md`, `docs/ci-and-releases.md` and `README.md`: the
+- [x] `docs/architecture.md`, `docs/ci-and-releases.md` and `README.md`: the
       module map, job graph and the licence section.
 
 ### Where the line is
@@ -484,7 +490,7 @@ a GPL source.
 | Linking | static: the non-`shared` variants are "pure static executables", and CI copies `ffmpeg.exe` alone |
 | Licence | **LGPL-3.0-or-later**, not 2.1. BtbN's `variants/defaults-lgpl.sh` configures `--enable-version3` and names `COPYING.LGPLv3` as the licence file. CI checks both: the zip's `LICENSE.txt` must be byte-identical to FFmpeg's `COPYING.LGPLv3` at the pinned commit, and `ffmpeg -version` must show `--enable-version3` and neither `--enable-gpl` nor `--enable-nonfree` |
 | Version | **FFmpeg `n9.0.1-11-ge47273f4d9`**: the `release/9.0` branch, 11 commits past the `n9.0.1` tag, at commit [`e47273f4d9227152dcbf543cebaf9e2430ddbcc4`](https://github.com/FFmpeg/FFmpeg/commit/e47273f4d9227152dcbf543cebaf9e2430ddbcc4). Built by BtbN's scripts at [`8267213e26c1031621e6e1210fe3aa4867214f6a`](https://github.com/BtbN/FFmpeg-Builds/tree/8267213e26c1031621e6e1210fe3aa4867214f6a). A month-end release, which BtbN keeps for two years; the dailies go after 14 days |
-| Where it lands | `src-tauri/target/libobs/ffmpeg.exe`, bundled to `$INSTDIR\libobs\ffmpeg.exe` |
+| Where it lands | `src-tauri/target/ffmpeg/ffmpeg.exe`, bundled to `$INSTDIR\ffmpeg\ffmpeg.exe` |
 | What ships beside it | `FFMPEG-LICENSE.txt` (the zip's `LICENSE.txt`: the LGPLv3), `FFMPEG-COPYING.GPLv3.txt` (the GPLv3 the LGPLv3 incorporates, from FFmpeg's source at the pinned commit, since the zip does not carry it), `FFMPEG-LICENSE.md` (FFmpeg's own licensing statement, same commit) and `FFMPEG-SOURCE.txt` (the version, both commits, the release, both checksums and where the corresponding source is). The build job asserts the generated `installer.nsi` installs all five |
 
 ### How it is run
@@ -494,7 +500,7 @@ bundled binary; every production caller goes through it:
 
 | Caller | What it asks ffmpeg to do |
 |---|---|
-| `recorder/remux.rs` | faststart remux: `-map 0:v? -map 0:a? -c copy -movflags +faststart`. Called by both backends' `stop` and by `db::reconcile::recover_unfinished` |
+| `recorder/remux.rs` | faststart remux: `-map 0:v? -map 0:a? -c copy -movflags +faststart`. Called by the backend's `stop` and by `db::reconcile::recover_unfinished` |
 | `trim.rs` | cut dead ends: `-ss`/`-t` with `-c copy` |
 | `audio_tracks.rs` | extract one stem: `-map 0:a:N -c copy` |
 | `probe.rs` | `-hide_banner -i <file>` with no output: reads the header for a duration, and writes nothing |
@@ -565,18 +571,19 @@ the release notes and the About panel are edited anyway.
 
 ### Moving it out of `libobs\` before #51
 
-`ffmpeg.exe` is staged into the same folder as the libobs DLLs and resolved at
-`libobs/ffmpeg.exe` in **three** places:
+**Done, with #51.** `ffmpeg.exe` was staged into the same folder as the libobs
+DLLs and resolved at `libobs/ffmpeg.exe` in three places. It has its own
+resource folder now, `ffmpeg/`, and all three moved together:
 
-- [ ] `daemon/mod.rs::ffmpeg()` (the daemon: remux, recovery, trim, stems)
-- [ ] `lib.rs::ffmpeg_path` (the UI side's copy)
-- [ ] `ci.yml`'s "Stage ffmpeg (pinned) and its licence texts" step, and the libobs cache
-      it shares
+- [x] `daemon/mod.rs::ffmpeg()` (the daemon: remux, recovery, trim, stems)
+- [x] `lib.rs::ffmpeg_path` (the UI side's copy)
+- [x] `ci.yml`'s "Stage ffmpeg (pinned) and its licence texts" step, and its
+      cache
 
-Give it its own resource path, update all three together, and only then
-delete `libobs\`. ffmpeg being optional is what makes a miss silent. `spikes/
-p0c-video/src/probe.rs` also looks for the installed copy at
-`ninja-recorder\libobs\ffmpeg.exe`, and should follow.
+ffmpeg being optional is what makes a miss silent, so
+`daemon`'s `the_bundle_stages_ffmpeg_where_it_is_looked_for` pins the bundle's
+resource folder. `spikes/p0c-video/src/probe.rs` looks for the installed copy
+at `ninja-recorder\ffmpeg\ffmpeg.exe`.
 
 ### Other things that ship
 
@@ -584,7 +591,6 @@ p0c-video/src/probe.rs` also looks for the installed copy at
 |---|---|---|
 | Rust crates in the binary | allow list in `deny.toml` (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, MPL-2.0 and public-domain equivalents) | `deny.toml` covers *which* licences are allowed; `THIRD_PARTY_NOTICES.txt` carries the **notices** MIT, BSD and Apache-2.0 ask a binary distribution to carry, generated by `cargo about` and checked in CI. See [section 5](#5-third-party-notices-85) |
 | JavaScript in the bundle | `svelte` (MIT), `@tauri-apps/api` (Apache-2.0 OR MIT), from `package-lock.json` | in the same `THIRD_PARTY_NOTICES.txt`, read from the production bundle, and the same CI check fails on a licence `deny.toml` does not allow. See [section 5](#5-third-party-notices-85) |
-| libobs DLLs and `extprocess_recorder.exe` | GPL-2.0 | nothing after #51, which deletes them |
 | `src-tauri/icons/` | copied from v1's first commit (`aab1ef6`) | it is the Tauri logo, Tauri's default scaffold icon (not byte-identical to the current templates). A licence question is unlikely, but the Tauri name and logo are a trademark question. Replace it before any distribution that is not open source |
 | WebView2 | Microsoft's, installed by the NSIS bootstrapper, not bundled | nothing from this repository |
 | `fixtures/` | captured LCU and Live Client Data responses, and a generated `sample.mp4` | not shipped: they are test inputs only |
@@ -661,10 +667,8 @@ change between runs. `--fail` stops on a crate whose licence cannot be read.
 
 - **`about.toml`'s `accepted` is the same set as `deny.toml`'s `allow`.** The
   script compares them and stops if they differ, so the two lists cannot drift.
-  The GPL exceptions are mirrored as per-crate tables, for this crate and four
-  of the fork's five crates. `build-helper` is only a build dependency, so it
-  is not in the graph. Deleting those tables goes with #51 deleting
-  `deny.toml`'s exceptions.
+  The one GPL exception left, this crate's, is mirrored as a per-crate table.
+  The fork's went with #51, here and in `deny.toml`.
 - **npm licences against the same list.** Each bundled package's SPDX
   expression has to be satisfied by `deny.toml`'s allow list: every term of an
   `AND`, or one side of an `OR`. Before this, nothing checked npm licences at
@@ -688,7 +692,7 @@ the job graph.
 To regenerate by hand:
 
 ```bash
-cargo install --locked cargo-about@0.9.2   # once
+cargo install --locked cargo-about@0.9.2 --features cli   # once
 node scripts/notices.mjs                   # then commit THIRD_PARTY_NOTICES.txt
 ```
 
@@ -696,8 +700,5 @@ node scripts/notices.mjs                   # then commit THIRD_PARTY_NOTICES.txt
 
 - **`ffmpeg.exe`** and the libraries statically linked into it. It is a
   separate program with its own licence texts ([section 3](#3-ffmpeg-the-one-copyleft-component-that-stays-53)).
-- **The libobs runtime** (the DLLs, plugins and `extprocess_recorder.exe` in
-  `libobs\`), GPL-2.0, which #51 deletes. The fork's Rust crates *are* listed,
-  because they are linked into the binary.
 - **WebView2**, which Microsoft's bootstrapper installs and this installer does
   not carry.

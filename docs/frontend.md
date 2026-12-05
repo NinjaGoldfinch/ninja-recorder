@@ -41,7 +41,7 @@ flowchart TB
     REVV["lib/components/review/<br/><small>Review (imperative island), Timeline,<br/>PlayerControls, ReviewRail, MarkerList,<br/>MarkerTimes, NoteEditor</small>"]
     REVS["lib/stores/review.svelte.ts<br/><small>owns: which recording, its markers,<br/>samples and window</small>"]
     SETV["lib/components/settings/<br/><small>Settings, Appearance, BackgroundTray,<br/>Notifications, AudioSettings, Storage,<br/>Advanced, About, Update, UpdateNotes, SettingRow</small>"]
-    SETS["lib/stores/settings.svelte.ts<br/><small>owns: autostart, audio, capture backend,<br/>retention, the folder, mirrored prefs</small>"]
+    SETS["lib/stores/settings.svelte.ts<br/><small>owns: autostart, audio, capture status,<br/>retention, the folder, mirrored prefs</small>"]
     UPD["lib/stores/update.svelte.ts<br/><small>owns: the update status</small>"]
     TL["lib/timeline/<br/><small>window, clusters, graph, stem,<br/>markers, events, navigate · pure, tested</small>"]
     LIBP["lib/library/<br/><small>filters, sort, stats, scoreboard,<br/>build, problems · pure, tested</small>"]
@@ -1132,7 +1132,7 @@ a shipped build.
 | `get_autostart` / `set_autostart` | `AutostartStatus` | settings → background & tray |
 | `get_audio_preset` / `set_audio_preset` | `AudioPreset` / nothing | settings → audio |
 | `list_audio_inputs` | `Vec<AudioInputDevice>` | settings → microphone picker |
-| `get_capture_backend` / `set_capture_backend` | `CaptureBackendStatus` | settings → advanced → capture backend |
+| `get_capture_status` | `CaptureStatus` | settings → advanced → capture; the client card's recorder row |
 | `extract_audio_track` | path to a cached sidecar | review player, stem selection |
 | `lcu_status` | `LcuStatus` | the title bar's client pill and card, About block |
 | `game_state_status` | `SupervisorStatus` | the client pill and card, About block |
@@ -1159,46 +1159,27 @@ loads instead of from the `prefs.ts` cache, and applies whatever
 It is one of two rows in the settings form that can come back disabled, when
 the build has no autostart control or the read failed.
 
-**The capture backend is the other.** `Settings.svelte` renders the
-Advanced group, which holds only this row, in every build. It was
-devtools-only until #243 made the own backend the default and deleted the
-`hasDevCommands()` gate in the same change: libobs is now the fallback a
-release user can pick without a reinstall
-([DEVELOPMENT.md §16](../DEVELOPMENT.md#the-switch-and-when-it-applies)).
-`Settings.test.ts` checks that it renders without the dev commands.
+**The capture row is read-only.** `Settings.svelte` renders the Advanced
+group, which holds only this row, in every build. There is one capture
+backend, so there is nothing to choose: `Advanced.svelte` renders what
+`get_capture_status` reports, which is the backend actually live
+(`CaptureStatus::active`) and the two warnings below. Earlier releases offered
+a choice between two backends here and stored it under `capture_backend` in
+`settings_kv`; nothing reads that key now, and a row left there is ignored.
 
-`capture_backend` is a `settings_kv`
-key, but it is not read through `prefs.ts` and not written with
-`set_ui_pref`, because writing the row is not the change: the daemon has to
-check the backend can be built here, refuse while a game is in progress, and
-swap the live recorder
-([DEVELOPMENT.md §16](../DEVELOPMENT.md#the-switch-and-when-it-applies)).
-**Automatic, when nothing is saved.** `CaptureBackendStatus` carries
-`automatic: true` when no `capture_backend` row exists, and `configured` is
-then the daemon's pick: Own where it can be built, else libobs. The row says
-so in plain text (`settings/capture.ts`'s `automaticNote`): "Automatic: Own,
-the default." or "Automatic: libobs, because <Own's reason>.". Only a click
-writes the row, and clicking the automatic pick does write it:
-`saveCaptureBackend` skips a click only on a backend that is already saved.
+**The refusal.** When `CaptureStatus` has `unavailable` set (a Windows below
+build 19041), the daemon holds a recorder that refuses every game, and the row
+shows a warning callout: "Nothing will be recorded", with the daemon's reason
+(`settings/capture.ts`'s `refusalNote`).
 
-`Advanced.svelte` renders what `get_capture_backend` reports: every backend
-the daemon knows about, each with a one-line explanation
-(`settings/capture.ts`'s `BACKEND_EXPLAINED`: Own is the default, libobs the
-fallback for one release), one it cannot build **disabled with the daemon's
-reason** beside it (the own backend off Windows or below build 19041), and
-the backend actually
-live. A click calls `set_capture_backend` and the control shows the status it
-returns, never the value it sent, so a refusal leaves it where it was and
-raises a toast. The row says that a change applies from the next recording.
-
-**The software-encoding notice.** When `CaptureBackendStatus` has
+**The software-encoding notice.** When `CaptureStatus` has
 `software_encoding` set, the row shows a warning callout
 (`settings/capture.ts`'s `softwareNote`) that recording is encoding in
 software, because of the reason that field carries (the one "In use now"
 gives, #296), and costs more CPU: the UI's third of DEVELOPMENT.md §2.4's rule that
 the own backend's software fallback is never silent. The own backend only
 learns its encoder when the League client opens, long after the view first
-reads the status, so `status.svelte.ts` calls `refreshCaptureBackend` on every
+reads the status, so `status.svelte.ts` calls `refreshCaptureStatus` on every
 game-state edge, next to `refreshUpdateStatus`; it does nothing until the view
 has read the status once. The daemon keeps the flag set after the client
 closes, so the notice is still there when Settings is opened after a game.
@@ -1430,7 +1411,7 @@ Select, In game, Post) outside the home screen, the phase, the recorder, and
 the last recording's champion, result and age. **The recorder row says Ready**
 unless there is something to say: "Recording" or "Saving…", "Not running" or
 "Restart needed" when this window has lost the daemon, "Can't record" when the
-saved capture backend cannot be built (`settings/capture.ts`'s `refusalNote`),
+capture backend cannot run here (`settings/capture.ts`'s `refusalNote`),
 and "Software encoding" when the own backend fell back (its `softwareNote`).
 The reason is the chip's tooltip. The capture status is read once the daemon
 is reachable, since Settings only reads it when that view opens.

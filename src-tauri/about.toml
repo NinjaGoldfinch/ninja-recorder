@@ -43,25 +43,9 @@ ignore-dev-dependencies = true
 # host for a licence file it forgot to package. The licence comes from each
 # crate's own manifest and the files in its published package.
 
-# deny.toml's two GPL exceptions, allowed here for the same crates and no
-# others. They are listed in the notices as what they are: this crate is
-# GPL-2.0-only until WS8, and the libobs fork is GPL-2.0 until #51 deletes it.
-# Deleting these tables goes with deleting deny.toml's exceptions.
-#
-# Four of the fork's five crates, not five: `build-helper` is only a build
-# dependency, so it is not in the graph above, and cargo-about warns about
-# configuration for a crate it cannot see.
+# deny.toml's one GPL exception, allowed here for the same crate and no
+# other. It is listed in the notices as what it is: this crate is
+# GPL-2.0-only until the licence commit. Deleting this table goes with
+# deleting deny.toml's exception.
 [ninja-recorder]
 accepted = ["GPL-2.0-only"]
-
-[libobs-recorder]
-accepted = ["GPL-2.0"]
-
-[intprocess-recorder]
-accepted = ["GPL-2.0"]
-
-[ipc-link]
-accepted = ["GPL-2.0"]
-
-[libobs-sys]
-accepted = ["GPL-2.0"]

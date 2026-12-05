@@ -16,7 +16,6 @@ use crate::warn;
 use rusqlite::{params, Connection, OptionalExtension};
 use rusqlite_migration::{Migrations, M};
 use crate::recorder::audio::AudioPreset;
-use crate::recorder::backend::CaptureBackend;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -62,13 +61,6 @@ pub enum DbError {
 /// unseeded store as `theme` — a missing key means "use the default", which
 /// is what keeps adding a preference a zero-migration change.
 const AUDIO_PRESET_KEY: &str = "audio_preset";
-
-/// `settings_kv` key holding the `CaptureBackend`, spelled as the plan spells
-/// it (§4.5). Unseeded like the rest: a missing key means the default, which
-/// is how #243 moved everyone who never chose onto the own backend by
-/// changing `CaptureBackend`'s `#[default]` alone, and left a stored `libobs`
-/// row where it was.
-const CAPTURE_BACKEND_KEY: &str = "capture_backend";
 
 static MIGRATIONS: LazyLock<(Migrations<'static>, i64)> = LazyLock::new(|| {
     let migrations = vec![M::up(
@@ -1965,27 +1957,6 @@ impl Db {
         let json = serde_json::to_string(preset).map_err(|e| DbError::Encode(e.to_string()))?;
         self.set_ui_pref(AUDIO_PRESET_KEY, &json)
     }
-
-    /// The saved capture backend, or `None` when nothing is saved. An
-    /// unrecognised value is `None` too (`CaptureBackend::from_pref`), which
-    /// on a downgrade is the right answer: the older build cannot construct
-    /// whatever the newer one wrote. What `None` builds is
-    /// `recorder::backend::resolve`'s decision, not this one's.
-    pub fn get_capture_backend(&self) -> Result<Option<CaptureBackend>, DbError> {
-        let conn = self.pool.read();
-        let raw: Option<String> = conn
-            .query_row(
-                "SELECT value FROM settings_kv WHERE key = ?1",
-                [CAPTURE_BACKEND_KEY],
-                |row| row.get(0),
-            )
-            .optional()?;
-        Ok(CaptureBackend::from_pref(raw.as_deref()))
-    }
-
-    pub fn set_capture_backend(&self, backend: CaptureBackend) -> Result<(), DbError> {
-        self.set_ui_pref(CAPTURE_BACKEND_KEY, backend.as_pref())
-    }
 }
 
 #[cfg(test)]
@@ -2684,46 +2655,19 @@ mod tests {
         assert_eq!(db.get_audio_preset().unwrap(), AudioPreset::Game);
     }
 
-    /// The path the daemon actually reads at startup: a fresh library has
-    /// nothing saved, which `backend::resolve` turns into own where own can
-    /// be built.
+    /// Earlier releases let a person choose between two capture backends and
+    /// stored the choice under `capture_backend`. One backend is left, and
+    /// nothing reads the key, so a library that still carries `libobs` there
+    /// opens and reads like any other: the row is an unknown preference.
     #[test]
-    fn capture_backend_is_unset_in_a_fresh_library() {
+    fn a_capture_backend_row_from_an_earlier_release_is_inert() {
         let db = Db::open_temporary().unwrap();
-        assert_eq!(db.get_capture_backend().unwrap(), None);
-    }
-
-    /// The other half of the flip: a `libobs` row saved by an earlier build
-    /// is someone's explicit choice, and there is no migration to move it.
-    #[test]
-    fn a_stored_libobs_capture_backend_stays_libobs() {
-        let db = Db::open_temporary().unwrap();
-        db.set_ui_pref(CAPTURE_BACKEND_KEY, "libobs").unwrap();
-        assert_eq!(db.get_capture_backend().unwrap(), Some(CaptureBackend::Libobs));
-    }
-
-    #[test]
-    fn capture_backend_round_trips_through_settings_kv() {
-        let db = Db::open_temporary().unwrap();
-        for backend in [CaptureBackend::Own, CaptureBackend::Libobs] {
-            db.set_capture_backend(backend).unwrap();
-            assert_eq!(db.get_capture_backend().unwrap(), Some(backend));
-        }
-        // Stored as the plain string, so `get_ui_prefs` and the dev portal's
-        // SQL panel show what the plan calls it.
+        db.set_ui_pref("capture_backend", "libobs").unwrap();
+        assert_eq!(db.get_audio_preset().unwrap(), AudioPreset::Game);
         assert_eq!(
-            db.get_ui_prefs().unwrap().get(CAPTURE_BACKEND_KEY).map(String::as_str),
+            db.get_ui_prefs().unwrap().get("capture_backend").map(String::as_str),
             Some("libobs")
         );
-    }
-
-    /// A value written by a newer build, or by hand, reads as unset rather
-    /// than as an error that would leave the daemon with no backend to choose.
-    #[test]
-    fn an_unrecognised_capture_backend_reads_as_unset() {
-        let db = Db::open_temporary().unwrap();
-        db.set_ui_pref(CAPTURE_BACKEND_KEY, "mediafoundation").unwrap();
-        assert_eq!(db.get_capture_backend().unwrap(), None);
     }
 
     #[test]

@@ -248,22 +248,17 @@ describe("retention", () => {
   });
 });
 
-describe("the capture backend", () => {
+describe("the capture status", () => {
   const status = (software_encoding: string | null) => ({
-    configured: "own",
-    automatic: false,
     active: "own (idle)",
     software_encoding,
-    options: [
-      { backend: "libobs", unavailable: null },
-      { backend: "own", unavailable: null },
-    ],
+    unavailable: null,
   });
 
   // Called on every game-state edge, which starts before the view has read the
   // status at all; the view's own load decides when the first read happens.
   it("does not refresh before the view has read it", async () => {
-    await store.refreshCaptureBackend();
+    await store.refreshCaptureStatus();
     expect(call).not.toHaveBeenCalled();
   });
 
@@ -271,10 +266,10 @@ describe("the capture backend", () => {
     call
       .mockResolvedValueOnce(status(null))
       .mockResolvedValueOnce(status("no hardware GPU was found"));
-    await store.loadCaptureBackend();
-    expect(store.settings.captureBackend?.software_encoding).toBeNull();
-    await store.refreshCaptureBackend();
-    expect(call).toHaveBeenLastCalledWith("get_capture_backend");
-    expect(store.settings.captureBackend?.software_encoding).toBe("no hardware GPU was found");
+    await store.loadCaptureStatus();
+    expect(store.settings.captureStatus?.software_encoding).toBeNull();
+    await store.refreshCaptureStatus();
+    expect(call).toHaveBeenLastCalledWith("get_capture_status");
+    expect(store.settings.captureStatus?.software_encoding).toBe("no hardware GPU was found");
   });
 });

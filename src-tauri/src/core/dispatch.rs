@@ -397,10 +397,8 @@ dispatch_table! {
     ctx_result  get_audio_preset() -> crate::recorder::audio::AudioPreset;
     /// Chooses what gets captured and how it is split across mp4 audio tracks. Track 0 is always the combined mix.
     ctx_result  set_audio_preset(preset: crate::recorder::audio::AudioPreset) -> ();
-    /// The capture_backend setting (libobs or own), the backend actually live, and which backends this build can construct, each with the reason when it cannot. Refuses in a process that does not own the recorder.
-    ctx_result  get_capture_backend() -> crate::recorder::backend::CaptureBackendStatus;
-    /// Saves which capture backend the daemon builds and puts it in place for the next recording. Refuses a backend this build cannot construct, and refuses while a game is in progress: the backend is never swapped mid-recording.
-    ctx_result  set_capture_backend(backend: crate::recorder::backend::CaptureBackend) -> crate::recorder::backend::CaptureBackendStatus;
+    /// The capture backend actually live, why it is encoding video in software if it is, and why nothing will be recorded if it cannot run here.
+    ctx_result  get_capture_status() -> crate::recorder::CaptureStatus;
     /// Audio input devices for the microphone picker, default first. Empty off Windows.
     bare_result list_audio_inputs() -> Vec<crate::recorder::audio::AudioInputDevice>;
     /// Extracts one audio stem to a cached sidecar so the review player can play it. Rejects track 0, which plays from the video itself.
@@ -578,193 +576,76 @@ mod tests {
         }
     }
 
-    /// The `capture_backend` switch (WS1.7). What is worth pinning is the
-    /// refusals, because each one guards against a recording that would be
-    /// lost or fabricated, and that the swap reaches the recorder the
-    /// supervisor shares.
-    mod capture_backend {
+    /// The capture status row. What is worth pinning is that each warning the
+    /// row can show comes from the recorder itself, not from a guess.
+    mod capture_status {
         use super::*;
-        use crate::core::{get_capture_backend, set_capture_backend};
-        use crate::recorder::backend::{Backends, CaptureBackend, CaptureBackendOption};
-        use crate::recorder::{RecordConfig, RecorderError, RecordingOutput};
-        use std::sync::atomic::{AtomicUsize, Ordering};
+        use crate::core::get_capture_status;
+        use crate::recorder::{FailedRecorder, RecordConfig, RecorderError, RecordingOutput};
 
-        /// Why the own backend cannot be built, in the fake below: the
-        /// shape of a refusal below its OS floor.
-        const OWN_UNAVAILABLE: &str = "the own capture backend needs Windows build 19041 or newer";
+        /// A recorder that is encoding in software, and says why.
+        struct Software;
 
-        /// A recorder that is only a name, and optionally mid-game.
-        struct Named(&'static str, bool);
-
-        impl Recorder for Named {
+        impl Recorder for Software {
             fn start(&mut self, _config: RecordConfig) -> Result<(), RecorderError> {
-                unreachable!("nothing here records")
+                unreachable!("nothing in these tests starts a recording")
             }
+
             fn stop(&mut self) -> Result<RecordingOutput, RecorderError> {
-                unreachable!("nor stops")
+                unreachable!("nor stops one")
             }
+
             fn is_recording(&self) -> bool {
-                self.1
+                false
             }
+
             fn backend_name(&self) -> String {
-                self.0.to_string()
+                "own (software encoding: H264 Encoder MFT, because no hardware encoder)".to_string()
+            }
+
+            fn software_encoding(&self) -> Option<String> {
+                Some("no hardware encoder".to_string())
             }
         }
 
-        /// A build offering libobs, and the own backend only if `own_built`.
-        /// Counts constructions so a no-op can be told from a rebuild.
-        struct Fake {
-            own_built: bool,
-            builds: Arc<AtomicUsize>,
-        }
-
-        impl Backends for Fake {
-            fn options(&self) -> Vec<CaptureBackendOption> {
-                vec![
-                    CaptureBackendOption { backend: CaptureBackend::Libobs, unavailable: None },
-                    CaptureBackendOption {
-                        backend: CaptureBackend::Own,
-                        unavailable: (!self.own_built).then(|| OWN_UNAVAILABLE.to_string()),
-                    },
-                ]
-            }
-            fn build(&self, backend: CaptureBackend) -> Box<dyn Recorder> {
-                self.builds.fetch_add(1, Ordering::SeqCst);
-                Box::new(Named(backend.as_pref(), false))
-            }
-        }
-
-        /// A user who saved libobs, which is the case every refusal below is
-        /// about: a switch *away* from the backend in use. The default is
-        /// `own` since #243, and `an_unset_key_reports_own` covers that.
-        fn ctx_with(own_built: bool) -> (Ctx, Arc<AtomicUsize>) {
-            let builds = Arc::new(AtomicUsize::new(0));
-            let mut ctx = ctx();
-            ctx.db.set_capture_backend(CaptureBackend::Libobs).unwrap();
-            ctx.set_backends(Box::new(Fake { own_built, builds: Arc::clone(&builds) }));
-            (ctx, builds)
+        fn ctx_holding(recorder: Box<dyn Recorder>) -> Ctx {
+            let ctx = ctx();
+            *ctx.recorder.lock().unwrap() = recorder;
+            ctx
         }
 
         #[test]
-        fn an_unset_key_reports_own() {
-            let mut ctx = ctx();
-            ctx.set_backends(Box::new(Fake { own_built: true, builds: Arc::default() }));
-            let status = get_capture_backend(&ctx).unwrap();
-            assert_eq!(status.configured, CaptureBackend::Own);
-            assert!(status.automatic);
-        }
-
-        /// Below own's floor with nothing saved, the row reports libobs as
-        /// the automatic pick; the reason is own's `unavailable`.
-        #[test]
-        fn an_unset_key_reports_libobs_where_own_cannot_be_built() {
-            let mut ctx = ctx();
-            ctx.set_backends(Box::new(Fake { own_built: false, builds: Arc::default() }));
-            let status = get_capture_backend(&ctx).unwrap();
-            assert_eq!(status.configured, CaptureBackend::Libobs);
-            assert!(status.automatic);
-            assert_eq!(status.options[1].unavailable.as_deref(), Some(OWN_UNAVAILABLE));
-        }
-
-        /// Picking what an unset key already resolved to saves the choice,
-        /// and does not tear down the live backend to build the same one.
-        #[test]
-        fn picking_the_automatic_backend_saves_it_without_a_rebuild() {
-            let builds = Arc::new(AtomicUsize::new(0));
-            let mut ctx = ctx();
-            ctx.set_backends(Box::new(Fake { own_built: true, builds: Arc::clone(&builds) }));
-            let status = set_capture_backend(&ctx, CaptureBackend::Own).unwrap();
-            assert_eq!(ctx.db.get_capture_backend().unwrap(), Some(CaptureBackend::Own));
-            assert!(!status.automatic);
-            assert_eq!(builds.load(Ordering::SeqCst), 0);
-            assert_eq!(ctx.recorder.lock().unwrap().backend_name(), "stub");
-        }
-
-        /// The UI forwards both commands to the daemon, so this only runs where
-        /// the seam is set; anywhere else, answering would describe a recorder
-        /// that is not there.
-        #[test]
-        fn a_process_that_does_not_own_the_recorder_refuses() {
-            let err = get_capture_backend(&ctx()).expect_err("no seam");
-            assert!(err.contains("does not own the recorder"), "{err}");
-            let err = set_capture_backend(&ctx(), CaptureBackend::Libobs).expect_err("no seam");
-            assert!(err.contains("does not own the recorder"), "{err}");
-        }
-
-        #[test]
-        fn the_status_reports_the_setting_the_live_backend_and_every_option() {
-            let (ctx, _) = ctx_with(false);
-            let status = get_capture_backend(&ctx).unwrap();
-            assert_eq!(status.configured, CaptureBackend::Libobs);
+        fn a_working_backend_has_nothing_to_warn_about() {
+            let status = get_capture_status(&ctx()).unwrap();
             assert_eq!(status.active, "stub");
-            assert_eq!(status.options.len(), 2);
-            assert_eq!(
-                status.options[1].unavailable.as_deref(),
-                Some(OWN_UNAVAILABLE),
-                "the unbuilt backend is listed, with its reason, not left out"
-            );
-        }
-
-        /// **The whole feature's safety property**: an unbuildable
-        /// own backend cannot be chosen, and trying writes nothing.
-        #[test]
-        fn an_unbuilt_backend_cannot_be_chosen() {
-            let (ctx, builds) = ctx_with(false);
-            let err = set_capture_backend(&ctx, CaptureBackend::Own).expect_err("unbuilt");
-            assert!(err.contains(OWN_UNAVAILABLE), "{err}");
-            assert_eq!(ctx.db.get_capture_backend().unwrap(), Some(CaptureBackend::Libobs));
-            assert_eq!(builds.load(Ordering::SeqCst), 0);
-            assert_eq!(ctx.recorder.lock().unwrap().backend_name(), "stub");
+            assert_eq!(status.software_encoding, None);
+            assert_eq!(status.unavailable, None);
         }
 
         #[test]
-        fn a_change_replaces_the_recorder_the_supervisor_shares() {
-            let (ctx, builds) = ctx_with(true);
-            let status = set_capture_backend(&ctx, CaptureBackend::Own).unwrap();
-
-            assert_eq!(status.configured, CaptureBackend::Own);
-            assert_eq!(status.active, "own");
-            assert_eq!(ctx.db.get_capture_backend().unwrap(), Some(CaptureBackend::Own));
-            assert_eq!(builds.load(Ordering::SeqCst), 1);
-            // The same `Arc` the supervisor was built with, so the next game
-            // it starts is on the new backend.
-            assert_eq!(ctx.recorder.lock().unwrap().backend_name(), "own");
+        fn software_encoding_is_reported_with_its_reason() {
+            let status = get_capture_status(&ctx_holding(Box::new(Software))).unwrap();
+            assert_eq!(status.software_encoding.as_deref(), Some("no hardware encoder"));
+            assert_eq!(status.unavailable, None);
         }
 
+        /// A backend that cannot be built is a `FailedRecorder`, and the row
+        /// says nothing will be recorded, with the reason.
         #[test]
-        fn choosing_the_current_backend_rebuilds_nothing() {
-            let (ctx, builds) = ctx_with(true);
-            set_capture_backend(&ctx, CaptureBackend::Libobs).unwrap();
-            assert_eq!(builds.load(Ordering::SeqCst), 0);
-            assert_eq!(ctx.recorder.lock().unwrap().backend_name(), "stub");
+        fn a_backend_that_cannot_be_built_says_why() {
+            let why = "the capture backend needs Windows build 19041 or newer";
+            let ctx = ctx_holding(Box::new(FailedRecorder(why.to_string())));
+            let status = get_capture_status(&ctx).unwrap();
+            assert_eq!(status.active, format!("unavailable ({why})"));
+            assert_eq!(status.unavailable.as_deref(), Some(why));
         }
 
-        /// Never a swap mid-recording: refused, nothing saved, and the live
-        /// recorder is the one that was recording.
-        #[test]
-        fn a_recording_in_flight_is_never_swapped() {
-            let (ctx, builds) = ctx_with(true);
-            *ctx.recorder.lock().unwrap() = Box::new(Named("busy", true));
-
-            let err = set_capture_backend(&ctx, CaptureBackend::Own).expect_err("recording");
-            assert!(err.contains("recording is in progress"), "{err}");
-            assert_eq!(ctx.db.get_capture_backend().unwrap(), Some(CaptureBackend::Libobs));
-            assert_eq!(builds.load(Ordering::SeqCst), 0);
-            assert_eq!(ctx.recorder.lock().unwrap().backend_name(), "busy");
-        }
-
-        /// `every_command_round_trips` reaches `set_capture_backend` without a
-        /// seam, so it only proves the argument parses. This proves the wire
-        /// spelling reaches the swap.
         #[tokio::test]
-        async fn the_wire_spelling_reaches_the_swap() {
-            let (ctx, _) = ctx_with(true);
-            let out = dispatch(&ctx, "set_capture_backend", json!({ "backend": "own" }))
-                .await
-                .unwrap();
-            assert_eq!(out["configured"], "own");
-            assert_eq!(out["active"], "own");
-            assert_eq!(out["options"][1]["unavailable"], Value::Null);
+        async fn the_wire_names_are_the_ones_the_row_reads() {
+            let out = dispatch(&ctx(), "get_capture_status", json!({})).await.unwrap();
+            assert_eq!(out["active"], "stub");
+            assert_eq!(out["software_encoding"], Value::Null);
+            assert_eq!(out["unavailable"], Value::Null);
         }
     }
 
@@ -786,10 +667,6 @@ mod tests {
             "set_autostart" => json!({ "enabled": true }),
             // Internally tagged on `preset`, so the value is an object.
             "set_audio_preset" => json!({ "preset": { "preset": "game" } }),
-            // Refused here: the test `Ctx` has no backends seam, so this
-            // exercises the argument mapping and never replaces a recorder.
-            // `capture_backend` below drives it with one installed.
-            "set_capture_backend" => json!({ "backend": "libobs" }),
             "extract_audio_track" => json!({ "recordingPath": "/tmp/nope.mp4", "trackIndex": 1 }),
             // Every list empty, so `resolve_icons` has nothing to look
             // up and the suite never reaches a CDN — this exercises the

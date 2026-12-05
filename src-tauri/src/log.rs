@@ -159,7 +159,7 @@ impl Level {
 }
 
 /// `Info` by default: `Debug` is reserved for the high-volume streams
-/// (libobs, per-poll tracking) that would otherwise rotate a session's
+/// (per-poll tracking) that would otherwise rotate a session's
 /// real errors straight out of the file.
 static MAX_LEVEL: AtomicU8 = AtomicU8::new(Level::Info as u8);
 
@@ -467,7 +467,7 @@ pub fn line_matches(
     search: &str,
 ) -> bool {
     // A line with no level is one that did not fit our format at all — a
-    // panic backtrace, or the libobs worker's own file, whose every line
+    // panic backtrace, or a file something else wrote, whose every line
     // looks like this. Filtering those out by a level they do not have
     // would empty the whole view, and they are usually the interesting
     // ones.
@@ -495,11 +495,9 @@ pub fn line_matches(
 
 /// Where the log is being written. `None` before `init`.
 ///
-/// Three callers, which is why it is not gated like the rest of this
-/// section: the dev portal lists the files here, on Windows the libobs
-/// worker's stderr is pointed at this directory
-/// (`recorder::libobs::worker_log`) so its log lands beside ours, and the
-/// Live Client poller keeps the first unreadable response of a game here
+/// Two callers, which is why it is not gated like the rest of this
+/// section: the dev portal lists the files here, and the Live Client poller
+/// keeps the first unreadable response of a game here
 /// (`live_client::poller`, #305).
 pub fn dir() -> Option<PathBuf> {
     let sink = SINK.get()?;
@@ -508,27 +506,6 @@ pub fn dir() -> Option<PathBuf> {
         Err(poisoned) => poisoned.into_inner(),
     };
     Some(sink.dir.clone())
-}
-
-/// The libobs worker's log in this build: the active file and the one
-/// previous session kept beside it. Names only — the caller joins them to
-/// `dir`.
-///
-/// Not a `Process`, because nothing here writes it: the worker inherits a
-/// stderr pointed at it (`recorder::libobs::worker_log`), `daemon::log_bridge`
-/// adds the worker's stdout lines through that same module, and that module
-/// rotates it by hand when the worker first starts. That rotation is the
-/// reason it carries the build as well (#202's rule, one file later): both
-/// builds' daemons share `logs/`, and a daemon starting its worker would
-/// otherwise push the other build's live libobs log to `.1` and delete the
-/// one before it.
-///
-/// Here rather than beside its caller because that module only compiles on
-/// Windows, and the names are pinned by a test that has to run everywhere.
-#[cfg(any(target_os = "windows", test))]
-pub fn libobs_file_names() -> [String; 2] {
-    let stem = if cfg!(feature = "devtools") { "libobs-devtools" } else { "libobs" };
-    [format!("{stem}.log"), format!("{stem}.1.log")]
 }
 
 /// The log file names this module may have written, newest first. Names
@@ -564,8 +541,8 @@ macro_rules! info {
     };
 }
 
-/// Off by default. For the high-volume streams — libobs, per-poll
-/// tracking — that would otherwise rotate real errors out of the file.
+/// Off by default. For the high-volume streams — per-poll tracking — that
+/// would otherwise rotate real errors out of the file.
 #[macro_export]
 macro_rules! debug {
     ($tag:expr, $($arg:tt)*) => {
@@ -783,7 +760,7 @@ mod tests {
 
         write(Level::Error, "state_machine", "failed to stop recording");
         // Filtered out: `Debug` is off unless something asks for it.
-        write(Level::Debug, "libobs", "a very chatty line");
+        write(Level::Debug, "live-poll", "a very chatty line");
 
         let body = fs::read_to_string(&path).unwrap();
         assert!(
@@ -795,7 +772,7 @@ mod tests {
 
         // And a line that was filtered arrives once the level allows it.
         set_max_level(Level::Debug);
-        write(Level::Debug, "libobs", "a very chatty line");
+        write(Level::Debug, "live-poll", "a very chatty line");
         set_max_level(Level::Info);
         assert!(fs::read_to_string(&path).unwrap().contains("a very chatty line"));
 
@@ -881,13 +858,13 @@ mod tests {
         // Tags name what to *hide*, so listing this one removes it and
         // listing a different one leaves it alone.
         assert!(!line_matches(&line, &[], &["live-poll".into()], ""));
-        assert!(line_matches(&line, &[], &["libobs".into()], ""));
+        assert!(line_matches(&line, &[], &["lcu".into()], ""));
         // Both filters apply, not either.
         assert!(!line_matches(&line, &["error".into()], &[], ""));
     }
 
-    /// The libobs worker's file is not written by us and none of its
-    /// lines carry a level. Hiding them because they do not match a level
+    /// A file this module did not write carries no level on any of its
+    /// lines. Hiding them because they do not match a level
     /// they never had would empty the view entirely — which is what
     /// selecting that file in the portal does.
     #[cfg(feature = "devtools")]
@@ -910,7 +887,7 @@ mod tests {
     fn hiding_a_tag_needs_no_knowledge_of_the_others() {
         let noisy = parsed("DEBUG", "live-poll", "game=1.0");
         let real = parsed("ERROR", "state_machine", "failed to stop recording");
-        let hidden = ["live-poll".to_string(), "libobs".to_string()];
+        let hidden = ["live-poll".to_string(), "lcu".to_string()];
 
         assert!(!line_matches(&noisy, &[], &hidden, ""));
         assert!(line_matches(&real, &[], &hidden, ""));
@@ -943,20 +920,6 @@ mod tests {
             [Process::Ui.file_name(), Process::Daemon.file_name(), Process::Worker.file_name()],
             expected
         );
-    }
-
-    /// The same rule for the file the libobs worker writes, which this
-    /// module names but does not write. A release build keeps the names
-    /// every shipped version used, and neither build's pair overlaps the
-    /// other's, so starting one daemon's worker cannot rotate the other's.
-    #[test]
-    fn each_build_keeps_a_libobs_log_of_its_own() {
-        let expected = if cfg!(feature = "devtools") {
-            ["libobs-devtools.log", "libobs-devtools.1.log"]
-        } else {
-            ["libobs.log", "libobs.1.log"]
-        };
-        assert_eq!(libobs_file_names(), expected.map(String::from));
     }
 
     #[cfg(feature = "devtools")]

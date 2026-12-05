@@ -172,7 +172,7 @@ describe("recordedWithout", () => {
   it("is nothing for a clean row, an old row, an imported row or a broken blob", () => {
     expect(recordedWithout(null)).toBeNull();
     expect(recordedWithout("")).toBeNull();
-    expect(recordedWithout('{"backend":"libobs","markers":3}')).toBeNull();
+    expect(recordedWithout('{"backend":"own (idle)","markers":3}')).toBeNull();
     expect(recordedWithout(stored([]))).toBeNull();
     expect(recordedWithout("{not json")).toBeNull();
     expect(recordedWithout("null")).toBeNull();

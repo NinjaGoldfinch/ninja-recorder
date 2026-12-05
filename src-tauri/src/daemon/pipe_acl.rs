@@ -114,7 +114,7 @@ impl PipeSecurity {
                 nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
                 lpSecurityDescriptor: descriptor.0,
                 // The pipe handle must not be inherited by anything this
-                // process spawns. The daemon spawns ffmpeg and the libobs
+                // process spawns. The daemon spawns ffmpeg and the capture
                 // worker, and neither has any business holding the endpoint.
                 bInheritHandle: false.into(),
             },
