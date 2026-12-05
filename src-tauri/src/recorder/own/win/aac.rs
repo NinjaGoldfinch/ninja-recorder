@@ -3,7 +3,7 @@
 //! Media Foundation's AAC encoder is synchronous: 16-bit stereo PCM goes in,
 //! and raw AAC-LC frames of 1024 samples come out, `MF_MT_AAC_PAYLOAD_TYPE`
 //! 0, which is what an MP4 `mp4a` track carries (no ADTS header). 160 kbps,
-//! 48 kHz stereo, DEVELOPMENT.md §2.4's figures and the libobs backend's.
+//! 48 kHz stereo, DEVELOPMENT.md §2.4's figures.
 //!
 //! Each track has its own encoder, fed its own mix (`own::mix::Mixdown`), so a
 //! stem is encoded exactly as track 0 is and nothing is shared between them

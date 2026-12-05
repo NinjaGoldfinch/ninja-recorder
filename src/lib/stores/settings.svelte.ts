@@ -8,7 +8,7 @@
  *
  * What is held here is the half that comes from the backend and can change
  * without anyone touching a control: the registry's autostart entry, the audio
- * preset the recorder will actually use, the capture backend, the retention
+ * preset the recorder will actually use, the capture status, the retention
  * policy, the recordings folder, and the version.
  */
 
@@ -23,7 +23,7 @@ import type {
   EnforcementReport,
   RetentionPolicy,
 } from "../../types";
-import type { CaptureBackend, CaptureBackendStatus } from "../contract/types";
+import type { CaptureStatus } from "../contract/types";
 import { knownPreset, presetFor, usesMic } from "../settings/audio";
 import { backfillSummary } from "../settings/backfill";
 import {
@@ -90,9 +90,8 @@ let audioPreset = $state<AudioPresetKey>("game");
 let micDeviceId = $state("");
 let micDevices = $state<AudioInputDevice[]>([]);
 
-let captureBackend = $state<CaptureBackendStatus | null>(null);
-let captureBackendError = $state<string | null>(null);
-let captureBackendBusy = $state(false);
+let captureStatus = $state<CaptureStatus | null>(null);
+let captureStatusError = $state<string | null>(null);
 
 let retention = $state<RetentionForm>({
   sizeEnabled: false,
@@ -134,14 +133,11 @@ export const settings = {
   get micEnabled() {
     return usesMic(audioPreset);
   },
-  get captureBackend() {
-    return captureBackend;
+  get captureStatus() {
+    return captureStatus;
   },
-  get captureBackendError() {
-    return captureBackendError;
-  },
-  get captureBackendBusy() {
-    return captureBackendBusy;
+  get captureStatusError() {
+    return captureStatusError;
   },
   get retention() {
     return retention;
@@ -251,64 +247,40 @@ export async function saveAudioPreset(key: AudioPresetKey, mic = micDeviceId): P
   }
 }
 
-// --- Capture backend -------------------------------------------------------
+// --- Capture status --------------------------------------------------------
 
 /**
- * Which backend the daemon records with, which ones this build can construct,
- * and what is live. Read from the daemon rather than from the prefs cache for
- * the reason autostart is: availability is the daemon's answer, not a stored
- * value, and a worker restored by a repair install changes it.
+ * Which backend the daemon records with, and whether anything is wrong with
+ * it. Read from the daemon rather than from the prefs cache for the reason
+ * autostart is: it is the daemon's answer, not a stored value.
  */
-export async function loadCaptureBackend(): Promise<void> {
+export async function loadCaptureStatus(): Promise<void> {
   try {
-    captureBackend = await call<CaptureBackendStatus>("get_capture_backend");
-    captureBackendError = null;
+    captureStatus = await call<CaptureStatus>("get_capture_status");
+    captureStatusError = null;
   } catch (err) {
-    // Readable rather than silent, and the control is disabled with it:
-    // guessing "libobs" here would claim a choice nobody read back.
-    console.error("Failed to read the capture backend", err);
-    captureBackend = null;
-    captureBackendError = `Couldn't read this setting: ${err}`;
+    // Readable rather than silent: guessing a status here would claim
+    // something nobody read back.
+    console.error("Failed to read the capture status", err);
+    captureStatus = null;
+    captureStatusError = `Couldn't read this: ${err}`;
   }
 }
 
 /**
- * Asks the daemon to switch, and shows what it reports afterwards.
+ * Re-reads the capture status on a game-state edge, once the view has read
+ * it at least once. `status.svelte.ts` calls this.
  *
- * **Applies the response, not the request**, like `setAutostart`: the daemon
- * refuses mid-game and refuses a backend it cannot build, and a control that
- * moved before the answer would claim a switch that did not happen. Nothing
- * is written optimistically, so a refusal has nothing to roll back.
- */
-/**
- * Re-reads the capture backend's status on a game-state edge, once the view
- * has read it at least once. `status.svelte.ts` calls this.
- *
- * What the daemon reports changes without anyone touching the row: the own
+ * What the daemon reports changes without anyone touching the row: the
  * backend only knows which encoder it has once the League client opens and
  * it warms up, and that is when the software-encoding notice can appear. The
  * view reads the status when the daemon becomes reachable, which is usually
  * long before that. Skipped until then, because the view's own load is what
  * decides when the first read is safe.
  */
-export async function refreshCaptureBackend(): Promise<void> {
-  if (captureBackend === null) return;
-  await loadCaptureBackend();
-}
-
-export async function saveCaptureBackend(backend: CaptureBackend): Promise<void> {
-  // Clicking the backend already saved changes nothing. Clicking the one an
-  // unset key resolved to does: it saves the choice.
-  if (captureBackend?.configured === backend && !captureBackend.automatic) return;
-  captureBackendBusy = true;
-  try {
-    captureBackend = await call<CaptureBackendStatus>("set_capture_backend", { backend });
-    captureBackendError = null;
-  } catch (err) {
-    toast(`Couldn't change the capture backend: ${err}`, "error");
-  } finally {
-    captureBackendBusy = false;
-  }
+export async function refreshCaptureStatus(): Promise<void> {
+  if (captureStatus === null) return;
+  await loadCaptureStatus();
 }
 
 // --- Storage ---------------------------------------------------------------

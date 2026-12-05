@@ -39,7 +39,6 @@ const ANSWERS: Record<string, unknown> = {
     is_recording: false,
     recorder: {
       backend: "stub",
-      configured: "libobs",
       current_file: null,
       worker_running: null,
     },
@@ -578,7 +577,6 @@ describe("the recorder the portal describes", () => {
     is_recording: true,
     recorder: {
       backend: "own (ready: NVIDIA H.264 Encoder MFT)",
-      configured: "own",
       current_file: "C:\\Videos\\recording-20260924-201500.mp4",
       worker_running: true,
     },

@@ -1,13 +1,13 @@
 //! **P0c stage 1 (WS1.3, #7): can process loopback isolate game audio?**
 //!
 //! **Not a licence trade, though #7 and #67 were both written as though it
-//! were.** The premise was that failing here means keeping libobs to keep
-//! per-application audio. It does not: the fork captures per-app audio with
-//! `wasapi_process_output_capture`, which is OBS's process-loopback source,
-//! which is the same `ActivateAudioInterfaceAsync` +
-//! `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK` this file calls. There is no
-//! fallback inside it either. So if this fails, it fails for both backends and
-//! keeping libobs saves nothing. #67 has the evidence.
+//! were.** The premise was that failing here means keeping the backend
+//! earlier releases recorded with, to keep per-application audio. It does
+//! not: that backend captured per-app audio through the same
+//! `ActivateAudioInterfaceAsync` +
+//! `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK` this file calls, with no
+//! fallback inside it either. So if this failed, it failed for both, and
+//! keeping the other saved nothing. #67 has the evidence.
 //!
 //! What that leaves is a question about Windows rather than about our code:
 //! does process loopback work against a Vanguard-protected process? This spike
@@ -22,7 +22,7 @@
 //! `League of Legends.exe`, not from the `LeagueClient*.exe` processes the LCU
 //! integration tracks, and getting the root wrong produces silence rather than
 //! an error. The plan's answer is the game process, found the way
-//! `recorder/libobs/window.rs` finds the game window, then
+//! `recorder/window.rs` finds the game window, then
 //! `GetWindowThreadProcessId`.
 //!
 //! So before capturing, the spike prints the process table it is working
@@ -207,7 +207,7 @@ mod windows_impl {
     /// a game or a voice call plays at, and well over float rounding noise.
     const SIGNAL_FLOOR_DBFS: f64 = -60.0;
 
-    /// The game window, as `recorder/libobs/window.rs` names it. The title is
+    /// The game window, as `recorder/window.rs` names it. The title is
     /// locale-dependent, which is why a class-only lookup is tried as well.
     const GAME_WINDOW_CLASS: PCWSTR = w!("RiotWindowClass");
     const GAME_WINDOW_TITLE: PCWSTR = w!("League of Legends (TM) Client");
@@ -661,7 +661,7 @@ mod windows_impl {
         let lookups: [(PCWSTR, &'static str); 2] = [
             (
                 GAME_WINDOW_TITLE,
-                "class + title, as recorder/libobs/window.rs",
+                "class + title",
             ),
             (PCWSTR::null(), "class only"),
         ];

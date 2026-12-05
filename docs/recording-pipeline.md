@@ -149,9 +149,10 @@ while a recording is in flight.
 
 While recording, every fifth Live Client poll (the first, the sixth, and so on;
 about every five seconds) also calls `Recorder::collect_output`. It drives no
-transition either. It exists because the libobs worker's info and warnings only
-leave its IPC pipe while a command is waiting for a reply, and mid-game nothing
-else sends one (#221). The call uses `try_lock`, so a recorder that is busy
+transition either. It exists for a backend whose worker's output only leaves
+its IPC pipe while a command is waiting for a reply, which the backend earlier
+releases recorded with was (#221); the own backend's worker writes its own log
+and leaves the default no-op. The call uses `try_lock`, so a recorder that is busy
 starting or stopping is skipped rather than waited for.
 
 ### Edge cases the pure tests cover

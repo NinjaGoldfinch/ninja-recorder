@@ -14,6 +14,13 @@ Vanguard active
 and one §4.1 row that fails (#199). Fill in results inline as each remaining
 step is done.
 
+**2026-12-05: libobs is removed (#51), and none of that has run on Windows.**
+§8 (the trimmed libobs backend) and §9 (the switch between two backends)
+describe things that no longer exist. They stay as the record of what was
+checked. So do §10's boxes, which are about stopping a worker this release
+does not have; **§10.1 is what to check instead**, and it is open. Every
+"libobs" row elsewhere on this page is a result from a release that had it.
+
 **2026-09-23, alpha.87 → alpha.89: the whole #130 sheet has a result, and one
 row fails.** The in-app update came back on its own for the first time, which
 closes the install half of §5.0.4. The daemon killed mid-game now leaves a
@@ -1235,6 +1242,9 @@ Install both builds from the same commit and start both, so both daemons run.
 
 ## 8. The trimmed libobs backend (WS1.1, #5)
 
+> **Historical since #51.** libobs, the keep-list and the trim scripts are
+> deleted. Nothing below can be run against the current tree.
+
 The P0a arm: does the capture backend still record with everything off the
 keep-list removed, and how big is it then? The keep-list is
 [`scripts/libobs-keep.txt`](../scripts/libobs-keep.txt); how to build a trimmed
@@ -1372,6 +1382,9 @@ beside the result rather than as one number.
 
 ## 9. The capture backend switch (WS1.7, #11)
 
+> **Historical since #51.** There is one backend and no switch. The row is a
+> read-only status now; §10.1 has the one box it needs.
+
 Settings → Advanced → **Capture backend** chooses what the daemon records
 with: the own backend (Option B), which is the default since #243, or
 `libobs`, the fallback kept selectable for one release. The own backend is
@@ -1467,6 +1480,10 @@ reached, so leave them empty and say so.
 
 ## 10. Installing over a running app (#220)
 
+> **Historical since #51**, apart from §10.1. The hooks no longer stop a
+> worker: the only capture worker runs the main executable, and the
+> installer's own by-name kill ends it.
+
 The installer stops this install's libobs worker before it touches a file
 (`src-tauri/nsis/installer-hooks.nsh`), and the in-app updater shuts the
 worker down before it hands over. Neither has run on Windows yet: makensis
@@ -1534,6 +1551,36 @@ uninstaller it runs is this one.
 | 10: in-app update replaces every `libobs\` file | | |
 | 10: uninstall with the app running leaves no `libobs\` folder behind | | |
 | 10: uninstall before installing still leaves a complete, working `libobs\` | | |
+
+### 10.1 Updating over a release that had libobs (#51)
+
+This release ships no `libobs\` folder, moves ffmpeg to `ffmpeg\`, and removes
+the old folder from the installer's post-install and post-uninstall hooks
+(`src-tauri/nsis/installer-hooks.nsh`). **None of it has run on Windows**:
+makensis never runs on the dev box, and nothing in CI runs an installer. The
+install directory is `%LOCALAPPDATA%\ninja-recorder` unless it was changed.
+
+- [ ] **The bundle compiles.** CI's build job gets past `tauri build` for both
+      bundles, and its "The installer ships the app" step prints "the installer
+      includes the hooks that remove an earlier release's capture folder" and
+      "the installer ships ffmpeg.exe beside its licence texts and
+      FFMPEG-SOURCE.txt".
+- [ ] **Interactive install over the last alpha, with the League client open.**
+      The install finishes without an Abort/Retry/Ignore box. Afterwards the
+      install directory has no `libobs` folder, and `ffmpeg\ffmpeg.exe` is
+      there with its four `FFMPEG-*` files.
+- [ ] **The same from the in-app updater** (`/S /UPDATE`), from an alpha that
+      still had libobs.
+- [ ] **ffmpeg is found.** A recording made after the update can be scrubbed in
+      the review player, and `daemon.log` has its remux line.
+- [ ] **A saved `libobs` choice does not matter.** On an install that had
+      Settings → Advanced set to libobs before the update, the next game
+      records, and its `diagnostics_json.backend` begins `own`.
+- [ ] **The row is read-only.** Settings → Advanced shows "In use now: own (…)"
+      and offers no choice.
+- [ ] **Uninstall** leaves no install directory behind.
+- [ ] **A fresh install** on a machine that never had the app records and
+      scrubs, which is the case with no `libobs\` folder to remove.
 
 ## 11. The own backend (WS1.6, #10)
 

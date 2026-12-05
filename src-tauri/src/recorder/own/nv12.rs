@@ -12,7 +12,7 @@
 //! The matrix and range are the ones the GPU path is told to use, and that
 //! the encoder's media types declare: **BT.709, studio range** (Y 16-235,
 //! chroma 16-240), which is what a 1080p H.264 file is assumed to be when it
-//! says nothing, and what libobs writes. Chroma is the mean of each 2x2
+//! says nothing. Chroma is the mean of each 2x2
 //! block, sited at its centre; the H.264 default (left) siting differs by a
 //! quarter of a chroma sample, which nothing in a review player can see.
 

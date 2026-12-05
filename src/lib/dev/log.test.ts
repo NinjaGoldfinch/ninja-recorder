@@ -29,7 +29,7 @@ describe("toggleLevel", () => {
 
 describe("toggleTag", () => {
   it("shows a hidden tag by removing it from the hide list", () => {
-    expect(toggleTag(["live-poll", "libobs"], "libobs")).toEqual(["live-poll"]);
+    expect(toggleTag(["live-poll", "lcu"], "lcu")).toEqual(["live-poll"]);
   });
 
   it("hides a shown one", () => {

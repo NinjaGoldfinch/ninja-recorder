@@ -91,8 +91,7 @@
 
         daemon   <ProcessName> with --daemon on its command line
         ui       <ProcessName> with neither --daemon nor --capture-worker
-        worker   <ProcessName> with --capture-worker (the own backend)
-        libobs   extprocess_recorder (the libobs backend's worker)
+        worker   <ProcessName> with --capture-worker (the capture backend)
 
     A role with no process running is reported and skipped, since "no capture
     worker" is the true idle state; at least one role must match something.
@@ -110,7 +109,7 @@
 
 .EXAMPLE
     .\scripts\measure.ps1 -Cpu -ProcessName ninja-recorder-dev `
-        -Role daemon,ui,worker,libobs -Label 'own (hardware) - recording'
+        -Role daemon,ui,worker -Label 'own (hardware) - recording'
 #>
 [CmdletBinding(DefaultParameterSetName = 'Measure')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
@@ -127,7 +126,7 @@ param(
     [Parameter(ParameterSetName = 'Measure')]
     [switch] $Cpu,
     [Parameter(ParameterSetName = 'Measure')]
-    [ValidateSet('daemon', 'ui', 'worker', 'libobs')]
+    [ValidateSet('daemon', 'ui', 'worker')]
     [string[]] $Role,
     [Parameter(Mandatory = $true, ParameterSetName = 'SelfTest')]
     [switch] $SelfTest
@@ -283,7 +282,6 @@ function Get-RoleSpec {
         'daemon' { return @{ Image = $Image; Include = '--daemon'; Exclude = @(); Cell = "$Image --daemon" } }
         'worker' { return @{ Image = $Image; Include = '--capture-worker'; Exclude = @(); Cell = "$Image --capture-worker" } }
         'ui' { return @{ Image = $Image; Include = ''; Exclude = @('--daemon', '--capture-worker'); Cell = "$Image (UI)" } }
-        'libobs' { return @{ Image = 'extprocess_recorder'; Include = ''; Exclude = @(); Cell = 'extprocess_recorder' } }
     }
     throw "Unknown role '$Name'."
 }
@@ -492,7 +490,6 @@ function Invoke-SelfTest {
     $daemon = Get-RoleSpec 'daemon' $exe
     $ui = Get-RoleSpec 'ui' $exe
     $worker = Get-RoleSpec 'worker' $exe
-    $libobs = Get-RoleSpec 'libobs' $exe
     $daemonLine = '"C:\Users\me\AppData\Local\ninja-recorder-dev\ninja-recorder-dev.exe" --daemon'
     $workerLine = '"C:\Users\me\AppData\Local\ninja-recorder-dev\ninja-recorder-dev.exe" --capture-worker'
     $uiLine = '"C:\Users\me\AppData\Local\ninja-recorder-dev\ninja-recorder-dev.exe"'
@@ -504,8 +501,6 @@ function Invoke-SelfTest {
     Assert-True (-not (Test-CommandLine $null $ui.Include $ui.Exclude)) 'role: an unreadable command line is not the UI'
     Assert-True (Test-CommandLine $workerLine $worker.Include $worker.Exclude) 'role: the worker is the worker'
     Assert-True (-not (Test-CommandLine $daemonLine $worker.Include $worker.Exclude)) 'role: the daemon is not the worker'
-    Assert-True (Test-CommandLine $null $libobs.Include $libobs.Exclude) 'role: libobs is found by image alone'
-    Assert-True ($libobs.Image -eq 'extprocess_recorder') 'role: libobs is extprocess_recorder'
     Assert-True ($daemon.Image -eq $exe -and $ui.Image -eq $exe -and $worker.Image -eq $exe) 'role: the three share -ProcessName'
 
     Write-Host ''

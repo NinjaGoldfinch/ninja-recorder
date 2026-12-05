@@ -322,9 +322,8 @@ impl Processor {
 
 /// Tells `processor` that its input is full-range sRGB and its output
 /// BT.709 studio range (Y 16-235), the colour space an H.264 file is read as
-/// when it says nothing else, what libobs writes, and what the encoder's
-/// media types declare (`h264.rs`). Left to the driver, the output range is
-/// its choice, and a full-range picture read as studio range looks crushed,
+/// when it says nothing else, and what the encoder's media types declare
+/// (`h264.rs`). Left to the driver, the output range is its choice, and a full-range picture read as studio range looks crushed,
 /// one the other way round washed out.
 ///
 /// `ID3D11VideoContext1`'s DXGI colour spaces where the driver has it

@@ -32,7 +32,7 @@ import { client } from "../../stores/client.svelte";
 import { daemon, whenDaemonReachable } from "../../stores/daemon.svelte";
 import { fillInProfileIcon, iconVersion } from "../../stores/icons.svelte";
 import { library } from "../../stores/library.svelte";
-import { loadCaptureBackend, settings } from "../../stores/settings.svelte";
+import { loadCaptureStatus, settings } from "../../stores/settings.svelte";
 
 const CARD_ID = "client-card";
 
@@ -48,7 +48,7 @@ const pill = $derived(clientPill(client.lcu, client.game, client.elapsed, client
 const riotId = $derived(client.lcu?.connected ? splitRiotId(client.lcu.summoner) : null);
 const step = $derived(phaseStep(client.lcu));
 const capture = $derived.by(() => {
-  const status = settings.captureBackend;
+  const status = settings.captureStatus;
   return status ? { problem: refusalNote(status), software: softwareNote(status) } : null;
 });
 const recorder = $derived(recorderLine(client.game, client.elapsed, daemon.health?.state, capture));
@@ -61,8 +61,8 @@ const avatar = $derived.by(() => {
 
 // The card says whether the recorder can record, which the capture status
 // answers. Settings only reads it when that view opens, so ask here too, once
-// the daemon can answer; `refreshCaptureBackend` keeps it current after that.
-whenDaemonReachable(() => void loadCaptureBackend());
+// the daemon can answer; `refreshCaptureStatus` keeps it current after that.
+whenDaemonReachable(() => void loadCaptureStatus());
 
 $effect(() => {
   if (iconId !== null) void fillInProfileIcon(iconId);

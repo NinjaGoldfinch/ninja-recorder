@@ -1,7 +1,7 @@
 //! Dev/macOS `Recorder` backend. Does no real capture — it simulates
 //! encoder start/stop latency and produces an output file, so the rest of
 //! the app (state machine, VOD library, review UI) is fully developable
-//! without libobs or Windows. See DEVELOPMENT.md §2.2 and §9.
+//! without a capture backend or Windows. See DEVELOPMENT.md §2.2 and §9.
 
 use super::audio::AudioPreset;
 use super::{RecordConfig, Recorder, RecorderError, RecordingOutput};

@@ -640,8 +640,8 @@ fn record(args: &Args) -> Result<(), String> {
         .CreateCaptureSession(&resolved.item)
         .map_err(|e| format!("could not create the capture session: {e}"))?;
     // The yellow border is drawn on screen only and never reaches the file,
-    // and the current release shows none, because libobs turns it off where
-    // Windows allows. Do the same, so Option B is not a visible regression
+    // and earlier releases showed none where Windows allows it to be turned
+    // off. Do the same, so Option B is not a visible regression
     // (#219). The last header line says which way it went.
     println!("border        {}", hide_border(&session));
     println!();

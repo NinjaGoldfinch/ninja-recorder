@@ -1,57 +1,43 @@
 import { describe, expect, it } from "vitest";
-import type { CaptureBackendStatus } from "../contract/types";
-import { automaticNote, refusalNote, softwareNote, unavailableNotes } from "./capture";
+import type { CaptureStatus } from "../contract/types";
+import { refusalNote, softwareNote } from "./capture";
 
-const NOT_BUILT = "the own capture backend is not in this build yet";
+const TOO_OLD =
+  "the own capture backend needs Windows build 19041 or newer (Windows 10 version 2004 or later)";
 
-/** Today's build, as the daemon reports it. */
-function today(over: Partial<CaptureBackendStatus> = {}): CaptureBackendStatus {
+/** A machine that records, as the daemon reports it. */
+function today(over: Partial<CaptureStatus> = {}): CaptureStatus {
   return {
-    configured: "libobs",
-    automatic: false,
-    active: "libobs (idle)",
+    active: "own (ready: NVENC)",
     software_encoding: null,
-    options: [
-      { backend: "libobs", unavailable: null },
-      { backend: "own", unavailable: NOT_BUILT },
-    ],
+    unavailable: null,
     ...over,
   };
 }
 
-describe("unavailableNotes", () => {
-  it("names each backend that cannot be built, with the daemon's reason", () => {
-    expect(unavailableNotes(today())).toEqual([`Own isn't available: ${NOT_BUILT}.`]);
-  });
-
-  it("says nothing when both can be built", () => {
-    const status = today({
-      options: [
-        { backend: "libobs", unavailable: null },
-        { backend: "own", unavailable: null },
-      ],
-    });
-    expect(unavailableNotes(status)).toEqual([]);
-  });
-});
-
 describe("refusalNote", () => {
-  it("is quiet while the saved backend is one this build can construct", () => {
+  it("is quiet while the backend can run", () => {
     expect(refusalNote(today())).toBeNull();
   });
 
-  // A downgrade from a build that had the own backend leaves this behind, and
-  // the daemon then records nothing. The row has to say so.
-  it("warns that nothing will be recorded when the saved backend is unavailable", () => {
-    const note = refusalNote(today({ configured: "own", active: `unavailable (${NOT_BUILT})` }));
-    expect(note).toContain("Nothing will be recorded");
-    expect(note).toContain(NOT_BUILT);
+  // Below the backend's Windows floor the daemon records nothing. The row has
+  // to say so, with the daemon's reason.
+  it("warns that nothing will be recorded when the backend cannot run here", () => {
+    const note = refusalNote(today({ active: `unavailable (${TOO_OLD})`, unavailable: TOO_OLD }));
+    expect(note).toBe(`Nothing will be recorded: ${TOO_OLD}.`);
+  });
+
+  it("is quiet for an empty reason, and ends one sentence with one full stop", () => {
+    expect(refusalNote(today({ unavailable: "" }))).toBeNull();
+    expect(refusalNote(today({ unavailable: "no Windows." }))).toBe(
+      "Nothing will be recorded: no Windows.",
+    );
   });
 });
 
 describe("softwareNote", () => {
   it("is quiet while the backend encodes in hardware", () => {
-    expect(softwareNote(today({ configured: "own", active: "own (ready: NVENC)" }))).toBeNull();
+    expect(softwareNote(today())).toBeNull();
   });
 
   // DEVELOPMENT.md §2.4: the software fallback is allowed only if the user is
@@ -59,7 +45,6 @@ describe("softwareNote", () => {
   it("says the recording costs more CPU when the daemon reports software encoding", () => {
     const note = softwareNote(
       today({
-        configured: "own",
         active: "own (software encoding: H264 Encoder MFT, because no hardware GPU was found)",
         software_encoding: "no hardware GPU was found",
       }),
@@ -76,7 +61,6 @@ describe("softwareNote", () => {
     const forced = "forced by NINJA_OWN_FORCE_SOFTWARE_ENCODER (devtools)";
     const note = softwareNote(
       today({
-        configured: "own",
         active: `own (software encoding: H264 Encoder MFT, because ${forced})`,
         software_encoding: forced,
       }),
@@ -88,44 +72,5 @@ describe("softwareNote", () => {
   it("is quiet for an empty reason, and ends one sentence with one full stop", () => {
     expect(softwareNote(today({ software_encoding: "" }))).toBeNull();
     expect(softwareNote(today({ software_encoding: "no GPU." }))).toContain("because no GPU. It");
-  });
-});
-
-describe("automaticNote", () => {
-  it("is quiet once a choice is saved", () => {
-    expect(automaticNote(today())).toBeNull();
-  });
-
-  it("says Own is the automatic pick where it can be built", () => {
-    const status = today({
-      configured: "own",
-      automatic: true,
-      options: [
-        { backend: "libobs", unavailable: null },
-        { backend: "own", unavailable: null },
-      ],
-    });
-    expect(automaticNote(status)).toBe("Automatic: Own, the default.");
-  });
-
-  // Below the floor with nothing saved: the daemon records on libobs, and the row
-  // says so with the daemon's reason for Own.
-  it("says libobs is the automatic pick, and why, where Own cannot be built", () => {
-    expect(automaticNote(today({ automatic: true }))).toBe(
-      `Automatic: libobs, because ${NOT_BUILT}.`,
-    );
-  });
-
-  it("leaves it to the refusal when nothing can be built", () => {
-    const status = today({
-      configured: "own",
-      automatic: true,
-      options: [
-        { backend: "libobs", unavailable: "the libobs worker is not beside the executable" },
-        { backend: "own", unavailable: NOT_BUILT },
-      ],
-    });
-    expect(automaticNote(status)).toBeNull();
-    expect(refusalNote(status)).toContain("neither capture backend is available");
   });
 });

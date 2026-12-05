@@ -215,7 +215,7 @@ pub enum Target {
     /// or an application from `root::application_root`.
     Process(u32),
     /// An input endpoint: `None` is Windows' default communications device,
-    /// as the microphone picker and libobs resolve it (`recorder/devices.rs`).
+    /// as the microphone picker resolves it (`recorder/devices.rs`).
     Microphone(Option<String>),
     /// The default output endpoint, in loopback: everything the machine plays.
     Desktop,

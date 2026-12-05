@@ -2,7 +2,7 @@
 // Owns the *version decision*. CI owns the build.
 //
 // That split is the point. A script that built releases locally would be
-// back to cross-compiling libobs (DEVELOPMENT.md §9), and CI alone cannot
+// back to cross-compiling for Windows (DEVELOPMENT.md §9), and CI alone cannot
 // decide when something is worth calling 1.0. So this does exactly two
 // things — move a number, and push a tag — and never invokes a compiler.
 //

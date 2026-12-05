@@ -21,11 +21,11 @@ backend): that last one being what eventually lets the licence change.
 > TypeScript, the frontend is Svelte 5 throughout with the vanilla shell gone,
 > and the capture backend no longer injects into the game.
 >
-> **The own capture backend is the default.** Recordings are made by Option B
-> (WGC, Media Foundation and our own MP4 writer) on Windows 10 2004 and later
-> and on Windows 11. An older Windows records on libobs unless something else
-> is saved, and libobs stays selectable in Settings → Advanced for one release
-> as the fallback.
+> **There is one capture backend, and it is the app's own.** Recordings are
+> made by Option B (WGC, Media Foundation and our own MP4 writer) on Windows 10
+> 2004 and later and on Windows 11. The libobs backend earlier builds recorded
+> with, and could fall back to, has been removed: an older Windows now records
+> nothing, and Settings → Advanced says so.
 >
 > As of `v2.0.0-alpha.40` the whole loop has run on a live ranked game on
 > Windows: the client detected, the game captured, markers placed, the row in
@@ -61,14 +61,14 @@ verified on Windows.
 | WS | What | Gated by | Effort | Status |
 |---|---|---|---|---|
 | **WS0** | Baseline measurement: install size, idle RAM by Private Bytes | none | 1 wk, part-time | In progress, 2 of 3 |
-| **WS1** | Capture backend: P0c go/no-go spike, then Option B; trimmed libobs as fallback | none (spike); gate (build) | 3 wk + 4 wk | In progress; Option B built (WS1.6) and the default since #243 |
+| **WS1** | Capture backend: P0c go/no-go spike, then Option B; trimmed libobs as fallback | none (spike); gate (build) | 3 wk + 4 wk | In progress; Option B built (WS1.6), the default since #243 and the only backend since libobs was removed |
 | **WS2** | Generated contract: commands *and* events declared once in Rust | none | 2–3 wk | Complete |
 | **WS3** | Daemon / UI split over named-pipe JSON-RPC | WS2, WS6 | 3 wk | Code complete, verified 26 of 28 |
 | **WS4** | Svelte 5 strangler migration, player last as an imperative island | WS2 | 5–6 wk | Complete and verified |
 | **WS5** | Toolchain pin, edition 2024, Biome, Vitest, svelte-check, cargo-deny | none | 2 wk | Complete |
 | **WS6** | SQLite WAL, `busy_timeout`, writer + reader pool, `query_only` UI connection | none | 1 wk | Complete |
 | **WS7** | Measure against C3 and ship v2.0.0 | everything | 1 wk | Not started |
-| **WS8** | Remove libobs, audit, relicense, ship v2.1.0 | one release of WS7 in the field | 1–2 wk | Not started |
+| **WS8** | Remove libobs, audit, relicense, ship v2.1.0 | one release of WS7 in the field | 1–2 wk | In progress: libobs removed (#51); the licence commit (#52) is not made |
 
 Roughly five months of part-time work to v2.0.0, plus a short v2.1.0.
 
@@ -91,9 +91,9 @@ else.
 | Process model | one Tauri process | `--daemon` owns capture, DB writes, tray, updater; a disposable Tauri UI |
 | IPC | `invoke('rpc')` + two hand-written TypeScript lists | one Rust declaration, generated client, CI-checked |
 | Frontend | vanilla TS, 12,797 LOC, 0 tests | Svelte 5, tokens, Vitest, `svelte-check` |
-| Capture | embedded libobs (GPL, ~200 MB) | WGC → D3D11 → Media Foundation; libobs as fallback for one release |
+| Capture | embedded libobs (GPL, ~200 MB) | WGC → D3D11 → Media Foundation |
 | SQLite | one `Mutex<Connection>` | WAL, `busy_timeout`, writer + reader pool, `query_only` reader |
-| Licence | GPL-2.0 | GPL-2.0 until libobs is gone, then changed at v2.1 |
+| Licence | GPL-2.0 | GPL-2.0 until the licence commit that follows libobs's removal |
 
 Unchanged: the state machine and supervisor, the `Recorder` trait, `core`'s
 command surface, the LCU and Live Client Data clients, all eleven migrations
@@ -193,15 +193,16 @@ The reasoning is in [DEVELOPMENT.md §1](DEVELOPMENT.md#1-hard-constraints).
 
 ## License
 
-**GPL-2.0-only**, inherited rather than chosen: the capture backend embeds
-[libobs](https://github.com/obsproject/obs-studio) (GPLv2), which obligates the
-whole distributed binary.
+**GPL-2.0-only**, inherited rather than chosen: every release so far embedded
+[libobs](https://github.com/obsproject/obs-studio) (GPLv2) as a capture
+backend, which obligated the whole distributed binary.
 
-Changing that is WS8 and happens at v2.1.0, after libobs is deleted and one
-release of v2.0.0 has been in the field, not before.
+libobs has been removed from the tree. The licence itself changes in a commit
+of its own (WS8), and until that commit `LICENSE` and both manifests say
+GPL-2.0-only, and so does every release.
 [`src-tauri/deny.toml`](src-tauri/deny.toml) is what makes the exit mechanical:
-GPL is denied with exactly two named exceptions, this crate and the libobs
-fork, and deleting them is the proof. See
+GPL is denied with one named exception left, this crate; the libobs fork's
+exceptions were deleted with it, and the check still passing is the proof. See
 [docs/provenance.md](docs/provenance.md) and
 [docs/licensing.md](docs/licensing.md).
 

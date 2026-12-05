@@ -18,7 +18,7 @@ Closes #
 <!-- What you actually ran, and on what. "CI is green" is the weakest form of
      this; "reproduced the failure locally first, then confirmed the fix" is the
      strongest. Say which platform, because a Linux dev box does not compile
-     `recorder/libobs/`, `recorder/devices.rs`, or anything else behind
+     `recorder/own/win/`, `recorder/devices.rs`, or anything else behind
      `cfg(target_os = "windows")`, and clippy's silence about code it never
      compiled is not evidence. -->
 

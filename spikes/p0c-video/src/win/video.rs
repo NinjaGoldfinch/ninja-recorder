@@ -244,7 +244,7 @@ pub fn visible_windows() -> Vec<Window> {
     found
 }
 
-/// The game window by class, as `recorder/libobs/window.rs` finds it. The
+/// The game window by class, as `recorder/window.rs` finds it. The
 /// title is locale-dependent; the class is not.
 pub fn game_window() -> Option<Window> {
     // SAFETY: a static, NUL-terminated class name and a null title.

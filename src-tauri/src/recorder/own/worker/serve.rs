@@ -12,8 +12,8 @@
 //! **EOF means shutdown, never a panic.** A daemon that is killed closes the
 //! worker's stdin as it goes, and the recording in flight is then worth
 //! finalizing rather than abandoning: the host's `release` finalizes it and
-//! the loop returns. The same lesson libobs-recorder's PR #1 learned, where
-//! an `unwrap` on a closed pipe took the worker down with a file half-written.
+//! the loop returns. An `unwrap` on a closed pipe would take the worker down
+//! with a file half-written.
 //! (With the daemon's job object in place a killed daemon takes the worker
 //! with it anyway; EOF is what covers every other way the pipe can close.)
 

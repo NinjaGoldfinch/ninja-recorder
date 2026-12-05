@@ -47,7 +47,7 @@ windows = { version = "0.62", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Variant",
     "Win32_System_Threading",
-    # The game window, found the way `recorder/libobs/window.rs` finds it, and
+    # The game window, found the way `recorder/window.rs` finds it, and
     # its owner: the plan's way of choosing the root PID.
     "Win32_UI_WindowsAndMessaging",
 ] }

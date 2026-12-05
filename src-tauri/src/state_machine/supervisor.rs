@@ -878,7 +878,7 @@ impl Supervisor {
     /// Driven off the resulting *state* rather than off `Action`s, because
     /// the actions don't say it. A client restart emits a stop and a start
     /// of the gameflow watch while staying in `ClientRunning`, so acting on
-    /// those would tear libobs down and bring it straight back up for
+    /// those would tear the backend down and bring it straight back up for
     /// nothing. Reading the state makes that a no-op, and makes this
     /// idempotent — which matters because `dispatch` runs us twice.
     fn sync_capture_backend(&self, state: &GameState) {
@@ -1354,8 +1354,8 @@ impl Supervisor {
         match started {
             Ok((backend, audio)) => {
                 // Said here as well as by the backend, so the log names what
-                // recorded this game without depending on libobs's own output
-                // reaching a file (#221).
+                // recorded this game without depending on the backend's own
+                // output reaching a file (#221).
                 info!("state_machine", "recording started: backend {backend}, file {}",
                     expected_path.display());
                 // The row goes in now, unfinished, so that markers have
@@ -2970,7 +2970,7 @@ mod tests {
     fn diagnostics_from_before_capture_problems_still_read() {
         let old = r#"{"game_id":null,"queue_id":null,"is_custom":false,"polls":0,
             "first_game_time_s":null,"last_game_time_s":null,"ever_matched":false,
-            "alignment_offset_s":null,"backend":"libobs","markers":0,"samples":0}"#;
+            "alignment_offset_s":null,"backend":"stub","markers":0,"samples":0}"#;
         let d: RecordingDiagnostics = serde_json::from_str(old).unwrap();
         assert!(d.capture_problems.is_empty());
         assert_eq!(d.windows_build, None);

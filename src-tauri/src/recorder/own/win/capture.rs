@@ -183,8 +183,8 @@ impl Capture {
             .CreateCaptureSession(&item)
             .map_err(|e| format!("could not create the capture session: {e}"))?;
         let border = hide_border(&session);
-        // The cursor is captured, as libobs's window capture does by default,
-        // so a VOD shows where the player was pointing.
+        // The cursor is captured, so a VOD shows where the player was
+        // pointing.
         let _ = session.SetIsCursorCaptureEnabled(true);
         session.StartCapture().map_err(|e| format!("StartCapture failed: {e}"))?;
         Ok(Capture { window, item, pool, session, pool_size: size, closed, closed_token, border })
@@ -382,9 +382,9 @@ impl Drop for PerMonitorAware {
 /// Turns WGC's yellow border off where this Windows supports it, and says
 /// what happened (#219).
 ///
-/// The border is drawn on screen only and never reaches the file, but the
-/// libobs backend shows none where Windows allows it to be turned off, so
-/// this turns it off too, or the own backend would be a visible regression.
+/// The border is drawn on screen only and never reaches the file, but
+/// earlier releases showed none where Windows allows it to be turned off, so
+/// this turns it off too, or it would be a visible regression.
 ///
 /// The steps are the ones Microsoft Learn documents:
 ///

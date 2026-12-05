@@ -6,8 +6,8 @@
 //! string, so a line is always exactly one message. Nothing else may be
 //! written to the worker's stdout: the worker takes the handle for itself and
 //! points the process's standard output somewhere harmless before anything
-//! else runs (`worker::run`), which is the bug #221 found in the libobs worker,
-//! where the library's own logging shared the channel.
+//! else runs (`worker::run`), which is the bug #221 found in an earlier
+//! worker, where a library's own logging shared the channel.
 //!
 //! The messages are the session thread's `Command`s (`own/win/session.rs`)
 //! and their answers, one for one. `Start` is the one that takes two lines

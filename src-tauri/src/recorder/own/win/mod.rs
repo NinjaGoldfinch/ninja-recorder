@@ -118,7 +118,7 @@ pub struct OwnRecorder {
     software: Option<String>,
     /// The recording in flight.
     active: Option<Active>,
-    /// For the faststart remux on stop; `None` skips it, as for libobs.
+    /// For the faststart remux on stop; `None` skips it.
     ffmpeg_path: Option<PathBuf>,
     /// How the last worker to go went, with its exit code: for the problem a
     /// recording it was writing reports (`problem::stop_problem`).
@@ -148,8 +148,8 @@ struct Active {
 }
 
 impl OwnRecorder {
-    /// Cheap and infallible, like `LibObsRecorder::new`: nothing comes up,
-    /// and no worker is spawned, until `prepare` or `start`.
+    /// Cheap and infallible: nothing comes up, and no worker is spawned,
+    /// until `prepare` or `start`.
     pub fn new(ffmpeg_path: Option<PathBuf>) -> Self {
         Self::with_worker(std::env::current_exe().ok(), ffmpeg_path)
     }
@@ -455,8 +455,7 @@ impl Recorder for OwnRecorder {
         // The file is fragmented with an `mfra` at the end, and whether the
         // review player (WebView2) seeks such a file has not been verified, so
         // it gets the faststart remux that moves the index to the front; the
-        // same step, and the same function, as the libobs backend's stop and
-        // startup recovery. `audio.tracks.len()` is every track the file
+        // same step, and the same function, as startup recovery. `audio.tracks.len()` is every track the file
         // holds, and sets track 0's default disposition when there is one.
         let remux = self.ffmpeg_path.as_ref().map(|ffmpeg| {
             let began = Instant::now();

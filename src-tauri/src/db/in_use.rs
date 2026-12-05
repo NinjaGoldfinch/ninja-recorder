@@ -5,7 +5,7 @@
 //! the writer is dead. A capture worker that outlived its daemon is not, and
 //! on the box one was still recording when the next daemon's recovery cut
 //! 4.36 MB of live footage off the end and then failed its own replace
-//! (#307). Both backends' workers now die with the daemon
+//! (#307). The capture worker now dies with the daemon
 //! (`recorder::job`), but a worker is torn down asynchronously and an older
 //! build's worker is in no job at all, so recovery asks first.
 //!

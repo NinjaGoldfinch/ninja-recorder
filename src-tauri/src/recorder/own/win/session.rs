@@ -50,8 +50,7 @@ const FRAME_LINES: u32 = 8;
 
 /// How long `start` waits for the game window to report a real size and for
 /// WGC's first frame, together. `start` runs under the recorder lock on the
-/// supervisor's path, so this bounds how long that path can stall; the
-/// libobs backend's window wait is about the same.
+/// supervisor's path, so this bounds how long that path can stall.
 const START_WAIT: Duration = Duration::from_secs(3);
 
 /// How long the session waits for `start`'s caller to send the origin. The
@@ -66,8 +65,7 @@ pub struct Started {
     /// The audio layout the file holds: the plan's, less every source that
     /// could not open (`plan::realised_layout`). No tracks when none did, in
     /// which case the recording is video only and says so, rather than no
-    /// recording at all: the same trade the libobs fork makes ("lose per-app
-    /// audio, not all recording").
+    /// recording at all: lose the audio, not the whole recording.
     pub audio: AudioLayout,
     /// The start line, as logged (`own::stats`).
     pub summary: String,

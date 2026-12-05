@@ -2,17 +2,17 @@ fn main() {
     // tauri_build::build() validates that every path in
     // tauri.windows.conf.json's `bundle.resources` exists — unconditionally,
     // even for a plain `cargo build`/`test`/`clippy` that never bundles
-    // anything. The real contents of target/libobs/ (extprocess_recorder.exe
-    // + DLLs/plugins) are staged by a separate step outside Cargo's build
-    // graph — see the "Stage libobs capture backend" CI step and
-    // DEVELOPMENT.md §2.1/§9 — which only runs before actual packaging, so
-    // an empty placeholder here keeps every other Windows build (CI's test
-    // job, a plain `cargo check`) from failing on a resource path that
-    // doesn't need real content yet. `LibObsRecorder::new` (lib.rs) resolves
-    // the real files at runtime, once they've actually been staged.
+    // anything. The real contents of target/ffmpeg/ (ffmpeg.exe and its
+    // licence texts) are staged by a separate step outside Cargo's build
+    // graph — see the "Stage ffmpeg" CI step and docs/licensing.md §3 —
+    // which only runs before actual packaging, so an empty placeholder here
+    // keeps every other Windows build (CI's test job, a plain `cargo check`)
+    // from failing on a resource path that doesn't need real content yet.
+    // `daemon::ffmpeg` and `lib.rs::ffmpeg_path` resolve the real file at
+    // runtime, once it has actually been staged.
     #[cfg(target_os = "windows")]
-    std::fs::create_dir_all("target/libobs")
-        .expect("failed to create target/libobs placeholder directory");
+    std::fs::create_dir_all("target/ffmpeg")
+        .expect("failed to create target/ffmpeg placeholder directory");
 
     delay_load_media_foundation();
 
@@ -26,8 +26,8 @@ fn main() {
 /// imports from), and an ordinary import would make Windows refuse to
 /// start the executable at all where they are missing: a Windows N edition
 /// without the Media Feature Pack, or a Server image without the Media
-/// Foundation feature. That would take the daemon, the library and the libobs
-/// backend down with it. Delay-loaded, the executable starts everywhere and
+/// Foundation feature. That would take the daemon and the library down with
+/// it. Delay-loaded, the executable starts everywhere and
 /// `own::win::device::media_foundation` asks whether it exists before
 /// anything calls them.
 ///

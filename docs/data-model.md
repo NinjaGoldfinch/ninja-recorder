@@ -421,9 +421,8 @@ a missing field, a missing blob and a malformed one alike. No migration: the
 column is JSON, and both fields are optional within it.
 
 **Still missing:** the encoder actually selected, the negotiated resolution
-and frame rate, and dropped-frame counts. Those live inside libobs, which
-runs in a separate worker process (#69), so `RecordingOutput` cannot report
-them yet. The LCU summary patch's outcome is also absent, because it lands
+and frame rate, and dropped-frame counts. Those live in the capture worker,
+a separate process (#69), and `RecordingOutput` does not report them yet. The LCU summary patch's outcome is also absent, because it lands
 seconds to minutes *after* this record is written.
 
 ### Who writes the match-metadata columns, and when
@@ -575,7 +574,7 @@ agree**, because either can be the one reading a key the other never wrote.
 | `theme` | `system` / `light` / `dark` | `system` | `src/prefs.ts`, plus the pre-paint boot script |
 | `defaultSort` | `newest` / `oldest` / `longest` / `champion` | `newest` | `src/prefs.ts` |
 | `audio_preset` | JSON `AudioPreset` | `Game` | `db::get_audio_preset` |
-| `capture_backend` | `libobs` / `own` | unset; since #243 that builds own where own can be built, else libobs (`libobs` before it). A stored row is kept, and only a click in Settings writes one | `db::get_capture_backend`, once at daemon startup; written only by `set_capture_backend`, which also swaps the live backend ([DEVELOPMENT.md §16](../DEVELOPMENT.md#the-switch-and-when-it-applies)) |
+| `capture_backend` | whatever an earlier release stored | none | nothing. Earlier releases chose between two capture backends with it; one is left, and a row still there is ignored |
 | `closeAction` | `close-window` / `hide` / `quit` | `close-window` | `core::CloseAction` |
 | `notifications` | `on` / `off` | `on` | `core::NotificationPrefs` |
 | `notifyRecordingStarted` | `on` / `off` | `off` | `core::NotificationPrefs` |
@@ -743,8 +742,8 @@ how long it took.
 `mfra` the killed writer never wrote and fills in the `moov`'s duration, with
 no ffmpeg at all, so a machine without one still gets a finished, indexed file
 with every track. It understands only the files `mp4::write` makes and refuses
-anything else, which is how a libobs recording falls through to the path
-above unchanged. The repaired file is then remuxed like any other, as a clean
+anything else, which is how a recording an earlier release's backend made
+falls through to the path above unchanged. The repaired file is then remuxed like any other, as a clean
 own-backend stop is, until the review player is shown to seek an `mfra` file
 ([DEVELOPMENT.md §2.5](../DEVELOPMENT.md#decision-the-own-backend-writes-its-own-mp4)).
 Either rewrite puts the mtime the kill left back afterwards.
@@ -776,7 +775,7 @@ flowchart TB
     MTIME --> STALE["Delete a stale *.faststart.tmp beside it<br/><small>a remux the dead daemon never finished</small>"]
     STALE --> OWN{"mp4::write::repair<br/><small>ours? (the own backend's writer)</small>"}
     OWN -->|"yes: torn tail cut,<br/>mfra and mehd written,<br/>mtime put back"| READ
-    OWN -->|"not ours (libobs), or<br/>already complete: untouched"| READ
+    OWN -->|"not ours (an earlier release's), or<br/>already complete: untouched"| READ
     READ["mp4::summarize<br/><small>top-level boxes only, no ffmpeg</small>"]
     READ --> ACT{"recovery_action"}
     ACT -->|"Remux<br/><small>fragmented, at least<br/>one whole fragment</small>"| CUT{"Kill landed in<br/>a box other<br/>than mdat?"}

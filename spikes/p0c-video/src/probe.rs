@@ -6,7 +6,7 @@
 //! run needs nothing installed beyond the app itself.
 //!
 //! The spike looks for it in this order: `--ffmpeg <path>`, the installed
-//! app's copy at `%LOCALAPPDATA%\ninja-recorder\libobs\ffmpeg.exe`, then
+//! app's copy at `%LOCALAPPDATA%\ninja-recorder\ffmpeg\ffmpeg.exe`, then
 //! `ffmpeg` on `PATH`. Whichever it used is printed with its version line.
 //!
 //! Every measurement is one `ffmpeg ... -f null -` decode with
@@ -19,7 +19,7 @@ use std::process::Command;
 
 /// The installed app's bundled ffmpeg, relative to `%LOCALAPPDATA%`. The
 /// NSIS installer's per-user default, and where `daemon::ffmpeg()` looks.
-const INSTALLED: &str = r"ninja-recorder\libobs\ffmpeg.exe";
+const INSTALLED: &str = r"ninja-recorder\ffmpeg\ffmpeg.exe";
 
 pub struct Ffmpeg {
     pub path: PathBuf,

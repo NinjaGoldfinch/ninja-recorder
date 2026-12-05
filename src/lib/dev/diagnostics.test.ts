@@ -12,7 +12,7 @@ const diag = (over: Partial<RecordingDiagnostics> = {}): RecordingDiagnostics =>
     last_game_time_s: 1500,
     ever_matched: true,
     alignment_offset_s: 10,
-    backend: "libobs",
+    backend: "own (ready: NVENC)",
     markers: 12,
     samples: 1400,
     ...over,
@@ -75,8 +75,8 @@ describe("concerns", () => {
   });
 
   it("reports a backend that named itself as failed", () => {
-    const out = concerns(row(), diag({ backend: "libobs-failed" }));
-    expect(out.some((c) => c.includes("libobs-failed"))).toBe(true);
+    const out = concerns(row(), diag({ backend: "own-failed" }));
+    expect(out.some((c) => c.includes("own-failed"))).toBe(true);
   });
 
   it("can report more than one thing at once", () => {

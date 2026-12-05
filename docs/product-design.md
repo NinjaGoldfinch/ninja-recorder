@@ -410,9 +410,10 @@ WS1.6 (the plan is the comment on #10), each behind a devtools-only switch,
 and made the default only after an exit run on a release installer
 ([windows-verification.md §11.8](windows-verification.md#118-the-exit-run-243)).
 
-libobs stays selectable in Settings → Advanced for one release, as the
-fallback a user can pick without a reinstall, and anyone who had saved it
-keeps it. WS8 deletes it, which is what lets the licence change.
+libobs stayed selectable in Settings → Advanced as a fallback until it was
+removed (#51). There is one backend now, the choice is gone from Settings, and
+a Windows older than build 19041 records nothing and is told so. Removing it
+is what lets the licence change.
 
 ### The gates
 
@@ -426,9 +427,9 @@ claim about types and framing, and the daemon and the UI are processes.
 
 ### What has *not* changed
 
-- **The licence.** GPL-2.0-only until libobs goes (WS8). The own backend is
-  the default, but libobs is still linked for its one release as the
-  fallback, and that is what keeps the licence.
+- **The licence.** GPL-2.0-only until the licence commit (WS8). libobs is no
+  longer linked, and the change of licence is a commit of its own
+  ([licensing.md](licensing.md)).
 - **The recording pipeline.** The state machine, the marker tracker and the
   alignment logic are v1's, unchanged, and deliberately so: they were the part
   that worked.

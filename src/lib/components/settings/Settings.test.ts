@@ -33,31 +33,14 @@ let store: typeof import("../../stores/settings.svelte");
 type Svelte = typeof import("svelte");
 let svelte: Svelte;
 
-const NOT_BUILT = "the own capture backend is not in this build yet";
+const TOO_OLD = "the own capture backend needs Windows build 19041 or newer";
 
-/** Both backends buildable: Windows 10 2004+ or Windows 11. */
-const BOTH_BUILT = [
-  { backend: "libobs", unavailable: null },
-  { backend: "own", unavailable: null },
-];
-
-/** The own backend below its OS floor, as on Windows 10 1909. */
-const OWN_UNBUILT = [
-  { backend: "libobs", unavailable: null },
-  { backend: "own", unavailable: NOT_BUILT },
-];
-
-/**
- * What the daemon reports for someone who saved libobs, on a build where both
- * backends can be built.
- */
-function backendStatus(over: Record<string, unknown> = {}) {
+/** What the daemon reports on a machine that records. */
+function captureStatus(over: Record<string, unknown> = {}) {
   return {
-    configured: "libobs",
-    automatic: false,
-    active: "libobs (idle)",
+    active: "own (idle)",
     software_encoding: null,
-    options: BOTH_BUILT,
+    unavailable: null,
     ...over,
   };
 }
@@ -71,7 +54,7 @@ function stubBackend(over: Record<string, unknown> = {}) {
     list_audio_inputs: [],
     get_audio_preset: { preset: "game" },
     get_update_status: { kind: "upToDate" },
-    get_capture_backend: backendStatus(),
+    get_capture_status: captureStatus(),
     ...over,
   };
   call.mockImplementation((name: string) =>
@@ -199,98 +182,40 @@ describe("the audio panel", () => {
   });
 });
 
-describe("the capture backend", () => {
+describe("the capture status", () => {
   // Every build since #243: a release build has no dev commands, and the row
   // is there regardless.
   it("always renders, in a release build too", async () => {
     const el = render();
     await settle();
-    expect(el.querySelector('[aria-label="Capture backend"]')).not.toBeNull();
     expect(el.textContent).toContain("Advanced");
+    expect(el.textContent).toContain("In use now");
     expect(hasDevCommands).not.toHaveBeenCalled();
   });
 
-  it("explains each backend in a line", async () => {
+  it("shows what the recorder says is in use", async () => {
     const el = render();
     await settle();
-    expect(el.textContent).toContain("Own: the default");
-    expect(el.textContent).toContain("libobs: the recorder earlier versions used");
+    expect(el.textContent).toContain("In use now: own (idle)");
+    expect(el.querySelector(".callout-warn")).toBeNull();
   });
 
-  const choice = (el: HTMLElement, label: string) =>
-    [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Capture backend"] button')].find(
-      (b) => b.textContent?.trim() === label,
-    );
-
-  it("renders every backend and shows the saved one as chosen", async () => {
+  // One backend is left, so there is nothing to choose between.
+  it("offers no choice of backend", async () => {
     const el = render();
     await settle();
-    expect(choice(el, "libobs")?.getAttribute("aria-checked")).toBe("true");
-    expect(choice(el, "Own")?.getAttribute("aria-checked")).toBe("false");
-    expect(el.textContent).toContain("libobs (idle)");
-    expect(el.textContent).toContain("Applies from the next recording");
-  });
-
-  // Listed rather than left out, so the row can say why it cannot be picked.
-  it("disables a backend this build cannot construct, and says why", async () => {
-    stubBackend({ get_capture_backend: backendStatus({ options: OWN_UNBUILT }) });
-    const el = render();
-    await settle();
-    const own = choice(el, "Own");
-    expect(own?.disabled).toBe(true);
-    expect(own?.title).toBe(NOT_BUILT);
-    expect(choice(el, "libobs")?.disabled).toBe(false);
-    expect(el.textContent).toContain(`Own isn't available: ${NOT_BUILT}.`);
-  });
-
-  it("asks the daemon to switch, and shows what it reports back", async () => {
-    const answers = call.getMockImplementation() as (n: string, a?: unknown) => unknown;
-    call.mockImplementation((name: string, args?: unknown) =>
-      name === "set_capture_backend"
-        ? Promise.resolve(
-            backendStatus({ configured: "own", active: "own (idle)", options: BOTH_BUILT }),
-          )
-        : answers(name, args),
-    );
-    const el = render();
-    await settle();
-
-    choice(el, "Own")?.click();
-    await settle();
-
-    expect(call).toHaveBeenCalledWith("set_capture_backend", { backend: "own" });
-    expect(choice(el, "Own")?.getAttribute("aria-checked")).toBe("true");
-    expect(el.textContent).toContain("own (idle)");
-  });
-
-  it("does not ask again for the backend that is already chosen", async () => {
-    const el = render();
-    await settle();
-    choice(el, "libobs")?.click();
-    await settle();
+    expect(el.querySelector('[role="radiogroup"][aria-label="Capture backend"]')).toBeNull();
     expect(call).not.toHaveBeenCalledWith("set_capture_backend", expect.anything());
   });
 
-  // Mid-game the daemon refuses, and the control must not claim a switch that
-  // did not happen.
-  it("keeps the saved backend when the daemon refuses", async () => {
+  it("says so when the status cannot be read", async () => {
     const answers = call.getMockImplementation() as (n: string, a?: unknown) => unknown;
     call.mockImplementation((name: string, args?: unknown) =>
-      name === "set_capture_backend"
-        ? Promise.reject(
-            new Error("The capture backend can't be changed while a recording is in progress"),
-          )
-        : answers(name, args),
+      name === "get_capture_status" ? Promise.reject(new Error("no daemon")) : answers(name, args),
     );
-    const toasts = await import("../../stores/toast.svelte");
     const el = render();
     await settle();
-
-    choice(el, "Own")?.click();
-    await settle();
-
-    expect(choice(el, "libobs")?.getAttribute("aria-checked")).toBe("true");
-    expect(toasts.toastState.message).toContain("recording is in progress");
+    expect(el.textContent).toContain("Couldn't read this: Error: no daemon");
   });
 
   it("says nothing about software encoding while the encoder is hardware", async () => {
@@ -299,11 +224,10 @@ describe("the capture backend", () => {
     expect(el.textContent).not.toContain("encoding video in software");
   });
 
-  // DEVELOPMENT.md §2.4: the own backend's software fallback is never silent.
-  it("shows a notice while the own backend encodes in software", async () => {
+  // DEVELOPMENT.md §2.4: the backend's software fallback is never silent.
+  it("shows a notice while the backend encodes in software", async () => {
     stubBackend({
-      get_capture_backend: backendStatus({
-        configured: "own",
+      get_capture_status: captureStatus({
         active:
           "own (software encoding: H264 Encoder MFT, because forced by " +
           "NINJA_OWN_FORCE_SOFTWARE_ENCODER (devtools))",
@@ -321,46 +245,20 @@ describe("the capture backend", () => {
     expect(notice?.textContent).not.toContain("no usable hardware encoder");
   });
 
-  // Below the floor with nothing saved: libobs records, and the row says why.
-  it("says which backend is automatic, and why, when nothing is saved", async () => {
+  // Below the backend's Windows floor: refused with the reason, and the row
+  // says nothing will be recorded.
+  it("warns that nothing will be recorded where the backend cannot run", async () => {
     stubBackend({
-      get_capture_backend: backendStatus({
-        automatic: true,
-        active: "libobs (idle)",
-        options: OWN_UNBUILT,
+      get_capture_status: captureStatus({
+        active: `unavailable (${TOO_OLD})`,
+        unavailable: TOO_OLD,
       }),
     });
     const el = render();
     await settle();
-    expect(el.textContent).toContain(`Automatic: libobs, because ${NOT_BUILT}.`);
-    expect(el.querySelector(".callout-warn")).toBeNull();
-  });
-
-  // Only a click writes the row, and clicking the automatic pick is one.
-  it("saves the automatic pick when it is clicked", async () => {
-    stubBackend({
-      get_capture_backend: backendStatus({ configured: "own", automatic: true }),
-    });
-    const el = render();
-    await settle();
-    expect(call).not.toHaveBeenCalledWith("set_capture_backend", expect.anything());
-    choice(el, "Own")?.click();
-    await settle();
-    expect(call).toHaveBeenCalledWith("set_capture_backend", { backend: "own" });
-  });
-
-  // A saved own below the floor: refused, never moved to libobs.
-  it("warns that nothing will be recorded when the saved backend cannot be built", async () => {
-    stubBackend({
-      get_capture_backend: backendStatus({
-        configured: "own",
-        active: `unavailable (${NOT_BUILT})`,
-        options: OWN_UNBUILT,
-      }),
-    });
-    const el = render();
-    await settle();
-    expect(el.querySelector(".callout-warn")?.textContent).toContain("Nothing will be recorded");
+    expect(el.querySelector(".callout-warn")?.textContent).toBe(
+      `Nothing will be recorded: ${TOO_OLD}.`,
+    );
   });
 });
 

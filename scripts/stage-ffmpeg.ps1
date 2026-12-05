@@ -30,7 +30,7 @@
     version and an LGPLv3 configuration.
 
 .NOTES
-    Deliberately ASCII-only, like measure.ps1 and trim-libobs.ps1. Windows
+    Deliberately ASCII-only, like measure.ps1. Windows
     PowerShell 5.1 reads a .ps1 as the ANSI code page unless the file carries
     a UTF-8 BOM.
 
@@ -43,8 +43,8 @@
     The pin file. Defaults to scripts/ffmpeg-pin.json beside this script.
 
 .PARAMETER Destination
-    Where to stage. Defaults to src-tauri/target/libobs, the folder
-    tauri.windows.conf.json bundles as `libobs\` and daemon::ffmpeg() and
+    Where to stage. Defaults to src-tauri/target/ffmpeg, the folder
+    tauri.windows.conf.json bundles as `ffmpeg\` and daemon::ffmpeg() and
     lib.rs::ffmpeg_path resolve ffmpeg.exe from.
 
 .PARAMETER Verify
@@ -60,7 +60,7 @@
 [CmdletBinding()]
 param(
     [string] $Pin = (Join-Path $PSScriptRoot 'ffmpeg-pin.json'),
-    [string] $Destination = (Join-Path $PSScriptRoot '../src-tauri/target/libobs'),
+    [string] $Destination = (Join-Path $PSScriptRoot '../src-tauri/target/ffmpeg'),
     [switch] $Verify
 )
 

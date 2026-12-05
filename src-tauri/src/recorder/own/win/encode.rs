@@ -27,11 +27,10 @@ use windows::core::{GUID, PWSTR};
 use crate::recorder::own::select;
 use crate::recorder::own::status::Loaded;
 
-/// 8 Mbps, the libobs backend's `RateControl::CBR(8000)` (DEVELOPMENT.md
-/// §2.4), so the two backends' files compare like for like.
+/// 8 Mbps at a constant rate, DEVELOPMENT.md §2.4's figure.
 pub const VIDEO_BITRATE: u32 = 8_000_000;
-/// 160 kbps stereo AAC, DEVELOPMENT.md §2.4's figure and the libobs
-/// backend's, in the bytes-per-second unit Microsoft's AAC encoder takes. It
+/// 160 kbps stereo AAC, DEVELOPMENT.md §2.4's figure, in the
+/// bytes-per-second unit Microsoft's AAC encoder takes. It
 /// accepts 12 000, 16 000, 20 000 and 24 000; this is 20 000.
 pub const AAC_BYTES_PER_SECOND: u32 = 20_000;
 /// Two seconds at 60 fps. The mux closes a fragment before each keyframe, so

@@ -8,7 +8,7 @@
 //! file reliably. A `-c copy` remux with `+faststart` rewrites the container
 //! and touches no media, so it is lossless and quick.
 //!
-//! Two callers, which is why this is not in a backend: the libobs backend's
+//! Two callers, which is why this is not in the backend: the backend's
 //! `stop`, on every clean stop, and `db::reconcile::recover_unfinished`, on a
 //! recording a dead daemon never got to stop (#233). The argument list is a
 //! pure function so the part that has been got wrong before, the stream
@@ -47,9 +47,10 @@ pub fn faststart_args(input: &Path, tmp: &Path, audio_tracks: usize) -> Vec<OsSt
     for arg in ["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart"] {
         args.push(arg.into());
     }
-    // obs-ffmpeg-mux never sets AV_DISPOSITION_DEFAULT, so without this it is
-    // ambiguous which track a player picks. Track 0 is the combined mix and
-    // must be the one that plays by default.
+    // A recording made by an earlier release's backend sets no default
+    // disposition on any track, so without this it is ambiguous which one a
+    // player picks. Track 0 is the combined mix and must be the one that plays
+    // by default.
     for track in 0..audio_tracks.max(1) {
         args.push(format!("-disposition:a:{track}").into());
         args.push(if track == 0 { "default" } else { "0" }.into());
@@ -102,7 +103,7 @@ pub fn remux_faststart(
 /// The failure that made this a function: the replace is the one step that
 /// fails *after* ffmpeg has written a whole copy, and on Windows it fails
 /// whenever anything still has the recording open. Startup recovery hit that
-/// against a libobs worker the killed daemon had left writing, and the copy,
+/// against a capture worker the killed daemon had left writing, and the copy,
 /// 181 MB, stayed in the folder (#307).
 fn replace_with(tmp: &Path, video_path: &Path) -> Result<(), String> {
     std::fs::rename(tmp, video_path).map_err(|e| {
@@ -144,7 +145,7 @@ pub(crate) mod fixtures {
         dir
     }
 
-    /// A three-second fragmented recording, written the way the libobs fork
+    /// A three-second fragmented recording, written the way ffmpeg's muxer
     /// writes one (`frag_keyframe+empty_moov`): H.264 with a keyframe every
     /// half second, so there are several fragments, and `audio_tracks` AAC
     /// tracks.

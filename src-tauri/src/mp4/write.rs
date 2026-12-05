@@ -659,7 +659,7 @@ fn moov(tracks: &[Track]) -> (Vec<u8>, usize) {
             // plain player should pick (DEVELOPMENT.md §2.5): it is enabled,
             // the stems are not, and all audio shares alternate group 1.
             // ffmpeg reads "enabled" as the default disposition, which is
-            // what the libobs faststart remux sets on track 0.
+            // what the faststart remux sets on track 0.
             let enabled = track.is_video() || std::mem::take(&mut first_audio);
             trak(o, index as u32 + 1, track, enabled);
         }

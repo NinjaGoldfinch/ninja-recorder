@@ -17,7 +17,7 @@
 //!
 //! The daemon builds no `tauri::App`, so everything the UI resolves through an
 //! `AppHandle` has to be resolved here instead: the data directory, the
-//! recordings folder, ffmpeg, the libobs worker. `paths` does that, mirroring
+//! recordings folder, ffmpeg. `paths` does that, mirroring
 //! Tauri's own rules — see `Paths::resolve`, and the test that pins the one
 //! value both sides have to agree on.
 //!
@@ -52,7 +52,6 @@ use std::sync::{Arc, Mutex};
 
 use crate::contract::events::{Event, LibraryChangeReason, ShutdownReason};
 use crate::recorder::Recorder;
-use crate::recorder::backend::{self as capture, CaptureBackend, CaptureBackendOption};
 use crate::{core, db, fixtures, log, match_summary, retention, state_machine, trim};
 use crate::{error, info, warn};
 
@@ -174,7 +173,7 @@ impl Paths {
     ///   tree through it, so this is the same function producing the same
     ///   answer, not a second implementation of the same rule.
     /// - `BaseDirectory::Resource` is the executable's own directory on
-    ///   Windows, which is where the bundle stages `libobs/`.
+    ///   Windows, which is where the bundle stages `ffmpeg/`.
     pub fn resolve() -> Result<Paths, DaemonError> {
         let data = dirs::data_dir().ok_or(DaemonError::NoDataDir)?.join(IDENTIFIER);
         Ok(Paths {
@@ -193,7 +192,7 @@ impl Paths {
 /// where this process cannot name its own executable.
 ///
 /// Windows-only because nothing is staged anywhere else: off Windows there is
-/// no libobs worker and no bundled ffmpeg, so there is no resource to find.
+/// no bundled ffmpeg, so there is no resource to find.
 #[cfg(target_os = "windows")]
 fn resource_dir() -> Option<PathBuf> {
     std::env::current_exe().ok()?.parent().map(std::path::Path::to_path_buf)
@@ -201,7 +200,7 @@ fn resource_dir() -> Option<PathBuf> {
 
 #[cfg(target_os = "windows")]
 fn ffmpeg() -> Option<PathBuf> {
-    let path = resource_dir()?.join("libobs").join("ffmpeg.exe");
+    let path = resource_dir()?.join("ffmpeg").join("ffmpeg.exe");
     path.exists().then_some(path)
 }
 
@@ -212,112 +211,58 @@ fn ffmpeg() -> Option<PathBuf> {
     crate::which_ffmpeg()
 }
 
-/// The capture backends this build and this OS can offer, and how to build
-/// each: the I/O half of the `capture_backend` switch (WS1.7). Which one is
-/// built is `recorder::backend::choose`'s decision, not this type's.
+/// Why the capture backend cannot run here, or `None` when it can: Windows
+/// build 19041 or newer (`recorder::own::select::availability`). Whether this
+/// machine has an encoder is `prepare`'s question, and its answer is the
+/// backend's name: a refusal here is for what cannot change without a new
+/// Windows.
 ///
-/// Stateless: the worker path is looked up per call, so a repair install that
-/// puts the worker back is offered without a restart. A backend that cannot
-/// be built is reported, not hidden, and a chosen one that cannot be built
-/// becomes a `FailedRecorder` rather than taking the process down, because
-/// the library, retention and the LCU watchers all work without it.
-struct DaemonBackends;
-
-impl DaemonBackends {
-    /// The libobs worker, if it is staged beside the executable.
-    #[cfg(target_os = "windows")]
-    fn libobs_worker() -> Result<PathBuf, String> {
-        resource_dir()
-            .map(|dir| dir.join("libobs").join("extprocess_recorder.exe"))
-            .filter(|path| path.exists())
-            .ok_or_else(|| "the libobs worker is not beside the executable".to_string())
-    }
-
-    /// Off Windows there is no libobs and never was: the `libobs` choice
-    /// builds `StubRecorder`, which is what this dev loop has always recorded
-    /// with, so the setting changes nothing on a Linux or macOS box.
-    #[cfg(not(target_os = "windows"))]
-    fn libobs_worker() -> Result<PathBuf, String> {
-        Ok(PathBuf::new())
+/// **A devtools build can be told to ignore the floor**, with
+/// `NINJA_OWN_IGNORE_OS_FLOOR=1` (`select::floor_ignored`), so the backend
+/// can be tried below it, on Windows 10 1903 or 1909. A release build never
+/// reads it. It is logged every time it lifts a refusal, and again at every
+/// start.
+#[cfg(target_os = "windows")]
+fn capture_unavailable() -> Option<String> {
+    use crate::recorder::own::select;
+    let refused = match crate::recorder::own::windows_build() {
+        Some(build) => select::availability(build),
+        None => Some("could not read the Windows build number".to_string()),
+    };
+    let value = std::env::var(select::IGNORE_FLOOR_ENV).ok();
+    match refused {
+        Some(floor) if select::floor_ignored(cfg!(feature = "devtools"), value.as_deref()) => {
+            warn!(
+                "recorder",
+                "{}=1: offering the own backend BELOW ITS OS FLOOR, for testing only: {floor}",
+                select::IGNORE_FLOOR_ENV
+            );
+            None
+        }
+        refused => refused,
     }
 }
 
-impl DaemonBackends {
-    /// Whether the own backend can run here: Windows build 19041 or newer
-    /// (`recorder::own::select::availability`). Whether this machine has an
-    /// encoder is `prepare`'s question, and its answer is the backend's name
-    /// rather than this list: a refusal here is for what cannot change
-    /// without a new Windows.
-    ///
-    /// **A devtools build can be told to ignore the floor**, with
-    /// `NINJA_OWN_IGNORE_OS_FLOOR=1` (`select::floor_ignored`), so the own
-    /// backend can be tried below it, on Windows 10 1903 or 1909. A release
-    /// build never reads it. It is logged every time it lifts a refusal, and
-    /// again at every start.
-    #[cfg(target_os = "windows")]
-    fn own_unavailable() -> Option<String> {
-        use crate::recorder::own::select;
-        let refused = match crate::recorder::own::windows_build() {
-            Some(build) => select::availability(build),
-            None => Some("could not read the Windows build number".to_string()),
-        };
-        let value = std::env::var(select::IGNORE_FLOOR_ENV).ok();
-        match refused {
-            Some(floor) if select::floor_ignored(cfg!(feature = "devtools"), value.as_deref()) => {
-                warn!(
-                    "recorder",
-                    "{}=1: offering the own backend BELOW ITS OS FLOOR, for testing only: {floor}",
-                    select::IGNORE_FLOOR_ENV
-                );
-                None
-            }
-            refused => refused,
-        }
-    }
-
-    /// Off Windows there is nothing for it to capture with.
-    #[cfg(not(target_os = "windows"))]
-    fn own_unavailable() -> Option<String> {
-        Some("the own capture backend records on Windows only".to_string())
+/// The recorder this daemon records with.
+///
+/// On Windows it is the own backend, or a `FailedRecorder` carrying the
+/// reason where that cannot run, rather than taking the process down: the
+/// library, retention and the LCU watchers all work without it. Nothing is
+/// ever recorded by something else in its place.
+#[cfg(target_os = "windows")]
+fn build_recorder() -> Box<dyn Recorder> {
+    match capture_unavailable() {
+        None => Box::new(crate::recorder::own::OwnRecorder::new(ffmpeg())),
+        Some(why) => Box::new(crate::recorder::FailedRecorder(why)),
     }
 }
 
-impl crate::recorder::backend::Backends for DaemonBackends {
-    fn options(&self) -> Vec<CaptureBackendOption> {
-        vec![
-            CaptureBackendOption {
-                backend: CaptureBackend::Libobs,
-                unavailable: Self::libobs_worker().err(),
-            },
-            CaptureBackendOption { backend: CaptureBackend::Own, unavailable: Self::own_unavailable() },
-        ]
-    }
-
-    fn build(&self, backend: CaptureBackend) -> Box<dyn Recorder> {
-        match backend {
-            #[cfg(target_os = "windows")]
-            CaptureBackend::Libobs => match Self::libobs_worker() {
-                Ok(worker) => {
-                    Box::new(crate::recorder::libobs::LibObsRecorder::new(worker, ffmpeg()))
-                }
-                Err(why) => Box::new(crate::recorder::FailedRecorder(why)),
-            },
-            #[cfg(not(target_os = "windows"))]
-            CaptureBackend::Libobs => Box::new(crate::recorder::stub::StubRecorder::new()),
-            // `choose` only lets this through when `own_unavailable` said
-            // nothing; asking again costs a syscall and keeps this arm a
-            // refusal rather than a construction on an OS below the floor.
-            CaptureBackend::Own => match Self::own_unavailable() {
-                #[cfg(target_os = "windows")]
-                None => Box::new(crate::recorder::own::OwnRecorder::new(ffmpeg())),
-                #[cfg(not(target_os = "windows"))]
-                None => Box::new(crate::recorder::FailedRecorder(
-                    "the own capture backend records on Windows only".to_string(),
-                )),
-                Some(why) => Box::new(crate::recorder::FailedRecorder(why)),
-            },
-        }
-    }
+/// Off Windows there is nothing to capture with, so the daemon builds
+/// `StubRecorder`, which is what this dev loop has always recorded with on a
+/// Linux or macOS box.
+#[cfg(not(target_os = "windows"))]
+fn build_recorder() -> Box<dyn Recorder> {
+    Box::new(crate::recorder::stub::StubRecorder::new())
 }
 
 /// Run as the headless recorder daemon. Returns on shutdown, or immediately
@@ -548,10 +493,9 @@ async fn start(paths: Paths) -> Result<Option<Started>, DaemonError> {
     if let Some(path) = log_file {
         info!("daemon", "logging to {}", path.display());
     }
-    // What the capture crates log through the `log` facade, libobs's own info
-    // and warnings among it, into our files rather than nowhere (#221). After
-    // the bind, like the line above: a second daemon that is about to leave
-    // quietly has nothing to receive.
+    // What our dependencies log through the `log` facade, into our files
+    // rather than nowhere (#221). After the bind, like the line above: a
+    // second daemon that is about to leave quietly has nothing to receive.
     log_bridge::install();
     // Which binary this session is, on the first line it writes. The file
     // name already separates the builds (#202), but a reinstall, an update or
@@ -578,33 +522,11 @@ async fn start(paths: Paths) -> Result<Option<Started>, DaemonError> {
         DaemonError::Db { path: paths.db.clone(), source }
     })?);
 
-    // **Read once, here, and then only replaced by `set_capture_backend`.**
-    // The setting is chosen in Settings and applied to the next recording by
-    // swapping the box inside `recorder`, so nothing re-reads it per game.
-    //
-    // An unreadable setting is treated as unset, loudly, rather than no
-    // backend: the database opened a line ago, so this is a bad read rather
-    // than a missing library, and refusing to record over it would be the
-    // worse failure.
-    let setting = db.get_capture_backend().unwrap_or_else(|e| {
-        error!("recorder", "cannot read capture_backend, treating it as unset: {e}");
-        None
-    });
-    let (backend, decision) = capture::construct(setting, &DaemonBackends);
-    // The one place an unset key's fallback is logged: startup is the only
-    // time the daemon builds a backend for a key nobody saved.
-    if let Ok(capture::Selection { backend: chosen, fallback: Some(why), .. }) = &decision {
-        warn!("recorder", "capture_backend unset; {why}, using {}", chosen.as_pref());
-    }
-    // Which backend you get depends on the setting, the OS and whether the
-    // chosen backend can be built here, and the difference decides whether
-    // recording works at all.
-    info!(
-        "recorder",
-        "backend: {} (capture_backend = {})",
-        backend.backend_name(),
-        setting.map_or("unset", CaptureBackend::as_pref)
-    );
+    // **Built once, here.** Which backend you get depends on the OS and on
+    // whether the backend can run on it, and the difference decides whether
+    // recording works at all, so it is worth a line.
+    let backend = build_recorder();
+    info!("recorder", "backend: {}", backend.backend_name());
     let recorder: Arc<Mutex<Box<dyn Recorder>>> = Arc::new(Mutex::new(backend));
 
     let supervisor = state_machine::Supervisor::new(
@@ -744,10 +666,6 @@ async fn start(paths: Paths) -> Result<Option<Started>, DaemonError> {
         // on waiting for Ctrl-C. That is a dev-box shape rather than a shipped
         // one: `pump::run` already refused on this platform and said so.
         ctx.set_quit_requester(Box::new(pump::stop));
-        // What `set_capture_backend` may choose between, from the same type
-        // the startup backend above was built from, so the two cannot
-        // disagree about what this build offers.
-        ctx.set_backends(Box::new(DaemonBackends));
         // Start-on-login. `None` here is what the settings row renders as
         // "not available in this build", which is what it said on every build
         // between WS3.4 and #151: the commands moved to this process and the
@@ -822,8 +740,8 @@ async fn finish(ctx: &Arc<core::Ctx>, events: &snapshot::Stream, reason: Shutdow
     }
 
     // **Release the capture backend rather than leaving its worker to the job
-    // object** (#293). Both backends' workers sit in a kill-on-close job this
-    // process owns, so exiting without this ends them anyway, but as a kill:
+    // object** (#293). The worker sits in a kill-on-close job this process
+    // owns, so exiting without this ends it anyway, but as a kill:
     // the worker never runs its own `Release`, and the logs cannot tell a
     // clean quit from a crash. `release` sends the worker `Release` and waits
     // for it to exit on its own, as it does when the League client closes; the
@@ -1107,34 +1025,34 @@ mod tests {
         }
     }
 
-    /// The installer stops the libobs worker before it touches a file (#220),
-    /// and it finds the worker by path. That path is spelled twice, once in
-    /// `libobs_worker` and once in the NSIS hook, and nothing on Linux runs
-    /// makensis, so a hook the config stopped naming, or one that looked for
-    /// the worker somewhere the daemon never starts it, would pass every
-    /// other gate and show up as an update that fails on a locked DLL.
+    /// ffmpeg is found by path, and that path is spelled three times: in
+    /// `ffmpeg()` here, in `lib.rs::ffmpeg_path` and in the bundle's resource
+    /// map, which is the one this can read. It is optional at run time, so a
+    /// build that staged it somewhere the daemon does not look would pass
+    /// every other gate and show up as recordings that cannot be scrubbed.
+    ///
+    /// The hooks are pinned for the same reason: nothing on Linux runs
+    /// makensis, so a hook the config stopped naming would go unnoticed. What
+    /// they do is remove the capture folder an earlier release installed,
+    /// which this one no longer ships or replaces.
     #[test]
-    fn the_installer_hooks_stop_the_worker_the_daemon_starts() {
+    fn the_bundle_stages_ffmpeg_where_it_is_looked_for() {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../../tauri.windows.conf.json")).unwrap();
+        assert_eq!(
+            conf["bundle"]["resources"]["target/ffmpeg"].as_str(),
+            Some("ffmpeg"),
+            "ffmpeg is looked for at <resources>/ffmpeg/ffmpeg.exe"
+        );
         assert_eq!(
             conf["bundle"]["windows"]["nsis"]["installerHooks"].as_str(),
             Some("nsis/installer-hooks.nsh"),
             "tauri.windows.conf.json must hand the hooks to the NSIS bundler"
         );
-        assert_eq!(
-            conf["bundle"]["resources"]["target/libobs"].as_str(),
-            Some("libobs"),
-            "the hook looks for the worker under $INSTDIR\\libobs"
-        );
 
         let hooks = include_str!("../../nsis/installer-hooks.nsh");
         for needle in [
-            "!macro NSIS_HOOK_PREINSTALL",
-            "!macro NSIS_HOOK_PREUNINSTALL",
-            r#"!define NR_WORKER "libobs\extprocess_recorder.exe""#,
-            // The template deletes only the files it bundled, and fails
-            // silently on one the worker still has loaded (#308).
+            "!macro NSIS_HOOK_POSTINSTALL",
             "!macro NSIS_HOOK_POSTUNINSTALL",
             r#"RMDir /r "$INSTDIR\libobs""#,
         ] {

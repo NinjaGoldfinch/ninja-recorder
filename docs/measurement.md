@@ -118,7 +118,8 @@ to) because it is what a user downloads and is not what the target is
 about.
 
 The target is **200 MB** ([DEVELOPMENT.md §1.2](../DEVELOPMENT.md)). v1 misses
-it at 248 MB, of which roughly 200 MB is libobs plus ffmpeg. That miss is
+it at 248 MB, of which roughly 200 MB is the capture backend it embedded
+plus ffmpeg. That miss is
 recorded rather than rounded; see §8 of the implementation plan, which requires
 the same of v2.0.0: under 200 MB, or the miss documented with the number.
 
@@ -143,8 +144,8 @@ and whether the figure is a daemon-only or a two-process total. A row that says
 ## 4. CPU
 
 What the recorder's own processes cost the processor, idle and while
-recording, so the own backend can be compared with libobs, and its software
-encoder with its hardware one. `measure.ps1 -Cpu` takes it.
+recording, so one release can be compared with another, and the software
+encoder with the hardware one. `measure.ps1 -Cpu` takes it.
 
 ### 4.1 What is measured
 
@@ -198,11 +199,10 @@ reading.
 |---|---|---|
 | `daemon` | `<ProcessName> --daemon` | always |
 | `ui` | `<ProcessName>` with neither flag | while the window is open |
-| `worker` | `<ProcessName> --capture-worker` | own backend, while League runs (#241) |
-| `libobs` | `extprocess_recorder` | libobs backend, while League runs |
+| `worker` | `<ProcessName> --capture-worker` | while League runs (#241) |
 
 A role with nothing running is skipped with a line saying so, because that is
-the true state: own has no worker while the client is closed. With more than
+the true state: there is no worker while the client is closed. With more than
 one role matched, a **total** row follows, whose peak is the busiest interval
 of the sum rather than the sum of each role's peak. Without `-Role`, `-Cpu`
 measures the one `-ProcessName`/`-ArgumentFilter` target, summed, as the
@@ -211,7 +211,7 @@ memory run does.
 **Not counted:** WebView2's own processes (`msedgewebview2.exe`), which render
 the window, and work the capture causes in other processes (`dwm.exe` for
 Windows.Graphics.Capture, `audiodg.exe` for audio). The UI and the WebView2
-cost are the same whichever backend records, so they do not affect the
+cost are the same whatever is being compared, so they do not affect the
 comparison; the other two are a known limit of the method, and a difference
 there would show as game frame rate, not in these rows.
 
@@ -219,7 +219,7 @@ there would show as game frame rate, not in these rows.
 
 ```powershell
 .\scripts\measure.ps1 -Cpu -ProcessName ninja-recorder-dev `
-    -Role daemon,ui,worker,libobs -Label 'own (hardware) - recording'
+    -Role daemon,ui,worker -Label 'own (hardware) - recording'
 ```
 
 It samples for `-Seconds` (default 60) at every `-IntervalMs` (default 1000),
@@ -259,27 +259,29 @@ run in a comparison:
 - **Settled first.** Start sampling once the recording has run for a minute,
   past the start-up work (the window search, the encoder coming up).
 
-The states, each on both backends:
+The states:
 
 | State | What is running | Roles |
 |---|---|---|
 | **Idle** | Daemon only, no League client | `daemon` |
-| **Client open** | The client in the lobby, the backend warm | `daemon`, `worker` / `libobs` |
-| **Recording** | A Practice Tool game, recording | `daemon`, `worker` / `libobs` |
+| **Client open** | The client in the lobby, the backend warm | `daemon`, `worker` |
+| **Recording** | A Practice Tool game, recording | `daemon`, `worker` |
 
-### 4.5 Comparing backends fairly
+### 4.5 Comparing fairly
 
-- **Compare the totals**: own's `daemon + worker` against libobs's
-  `daemon + libobs`. Each backend does its capture in a different process, so
-  a per-process comparison is between different work.
-- **Back to back, alternating.** Run own, libobs, own, libobs in one sitting,
-  switching in Settings → Advanced between games, rather than all of one then
-  all of the other: drift in what else the machine is doing then falls on both.
-  At least three runs each; record every row, not an average of them. The
-  spread between runs of the same backend is the noise floor, and a
-  difference between backends smaller than it is not a difference.
-- **The software encoder** is a third arm, not a variant of the first: own on a
-  devtools daemon started with `NINJA_OWN_FORCE_SOFTWARE_ENCODER=1`, which
+- **Compare the totals**: `daemon + worker`. The capture is done in the
+  worker, so the daemon's row alone says little about what recording costs.
+- **Back to back, alternating.** Run the two things being compared in turn in
+  one sitting, rather than all of one then all of the other: drift in what
+  else the machine is doing then falls on both. At least three runs each;
+  record every row, not an average of them. The spread between runs of the
+  same arm is the noise floor, and a difference smaller than it is not a
+  difference.
+- **Against an earlier release**, which recorded with a different backend in a
+  worker of its own: install that release, and measure its worker by image
+  name with `-ProcessName`, since `-Role` only knows this release's processes.
+- **The software encoder** is an arm of its own: a devtools daemon started
+  with `NINJA_OWN_FORCE_SOFTWARE_ENCODER=1`, which
   takes [DEVELOPMENT.md §2.4](../DEVELOPMENT.md#24-encoding-defaults)'s
   fallback on a machine that has a hardware encoder. Its label should say
   `own (software)`, and its `diagnostics_json.backend` should confirm it.

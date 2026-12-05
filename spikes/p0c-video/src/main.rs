@@ -60,7 +60,7 @@ pub const FPS: u32 = 60;
 #[derive(Clone, Debug)]
 pub enum Target {
     /// The game window, found by class (`RiotWindowClass`) the way
-    /// `recorder/libobs/window.rs` finds it.
+    /// `recorder/window.rs` finds it.
     Game,
     Window(String),
     Monitor(usize),

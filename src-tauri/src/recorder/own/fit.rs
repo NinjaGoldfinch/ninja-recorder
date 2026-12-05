@@ -7,9 +7,9 @@
 //! delivers frames at the new size, and something has to decide how those
 //! land in a frame that did not change.
 //!
-//! **Scaled, aspect preserved, centred, bars black** — what libobs's window
-//! capture does in a canvas of fixed size, so the two backends' files look the
-//! same after a resize. The spike cropped a window that grew and left stale
+//! **Scaled, aspect preserved, centred, bars black**, in a frame of fixed
+//! size, which is how recordings from earlier releases look after a resize
+//! too. The spike cropped a window that grew and left stale
 //! edges around one that shrank (DEVELOPMENT.md §2.2, "a resize scales; it
 //! does not crop").
 //!
@@ -113,7 +113,7 @@ fn scale(a: u32, b: u32, c: u32) -> u32 {
 ///
 /// Content wider than the output fills its width, with bars above and below;
 /// taller content fills its height, with bars left and right; the same aspect
-/// fills the whole frame. It scales up as well as down, as libobs does, so a
+/// fills the whole frame. It scales up as well as down, so a
 /// window that shrinks mid-game still fills the frame rather than sitting in
 /// a corner of it.
 ///

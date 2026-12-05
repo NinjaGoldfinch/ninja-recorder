@@ -78,13 +78,8 @@ pub struct RowCounts {
 #[derive(Serialize)]
 pub struct DevRecorderView {
     /// `Recorder::backend_name` of the backend actually live, e.g.
-    /// `own (ready: NVIDIA ...)` or `libobs (idle)`.
+    /// `own (ready: NVIDIA ...)` or `unavailable (...)`.
     pub backend: String,
-    /// The `capture_backend` setting: `libobs`, `own`, or `unset` when
-    /// nothing is saved (the daemon then picks own where it can be built,
-    /// else libobs). A saved one can differ from the live backend only when
-    /// the build cannot construct it, and then `backend` says why.
-    pub configured: String,
     /// The file the recording in flight is written to.
     pub current_file: Option<String>,
     /// Whether the backend's capture worker process is up; `None` for a
@@ -128,11 +123,6 @@ pub fn dev_health(
         }
     };
 
-    let configured = ctx
-        .db
-        .get_capture_backend()
-        .map_err(|e| e.to_string())?
-        .map_or("unset", crate::recorder::backend::CaptureBackend::as_pref);
     // One lock for every recorder field, so they describe the same moment.
     // Taken after the supervisor's status is read, never around it: the
     // supervisor takes its own locks and then this one.
@@ -144,7 +134,6 @@ pub fn dev_health(
             recorder.is_recording(),
             DevRecorderView {
                 backend: recorder.backend_name(),
-                configured: configured.to_string(),
                 current_file: recorder.current_file().map(|p| p.display().to_string()),
                 worker_running: recorder.worker_running(),
             },

@@ -37,20 +37,23 @@ the import commit is the diff that matters.
 `LICENSE` (GPL-2.0) is carried over unchanged. **Relicensing is WS8 and happens
 only after libobs is gone**. See the plan's §8 and
 `docs/decisions/0002-two-release-relicensing-sequence.md` in the planning repo.
-Until then this repository is GPL-2.0-only, for the reason
-`src-tauri/Cargo.toml` gives at its `license` key: linking libobs obligates the
-whole distributed binary.
+**libobs is gone now** (#51, [licensing.md](licensing.md)); what remains is the
+licence commit itself. Until then this repository is GPL-2.0-only, for the
+reason `src-tauri/Cargo.toml` gives at its `license` key: every release so far
+linked libobs, which obligated the whole distributed binary.
 
 `deny.toml` encodes that state mechanically. It has no `deny` list, because
 cargo-deny removed that key in 0.18, so every licence not on its allow list
 fails, which covers GPL and AGPL and everything else nobody has thought about
-yet. Two GPL exceptions stand against it, and deleting them is what proves the
+yet. Two GPL exceptions stood against it, and deleting them is what proves the
 licence exit; it is not a formality:
 
-1. **This crate.** `ninja-recorder`, GPL-2.0-only. WS8 rewrites it.
-2. **The capture backend.** One dependency, five crates; see below.
+1. **This crate.** `ninja-recorder`, GPL-2.0-only. The licence commit
+   rewrites it, and it is the one exception left.
+2. ~~**The capture backend.** One dependency, five crates; see below.~~
+   Deleted with the dependency (#51).
 
-**Do not add a third without asking.** The count is the measurement.
+**Do not add another without asking.** The count is the measurement.
 
 The WS8 audits of this record are in [licensing.md](licensing.md): who holds
 copyright in the tree (#49), what was derived from the fork or from other GPL
@@ -154,7 +157,10 @@ without one is a wildcard to cargo-deny, which is why `deny.toml`'s
 `[bans] wildcards` sat at `warn`. With both it is `deny`, which is the other
 half of what the §8 definition of done asks for.
 
-### WS1.7: the GPL exceptions in `deny.toml`, and why there are five of them
+### ~~WS1.7: the GPL exceptions in `deny.toml`, and why there are five of them~~ (paid, #51)
+
+The dependency, its five exceptions and `[sources] allow-git` were deleted
+together in #51. What follows is the record of why there were five.
 
 The plan asks for "exactly one named exception for `libobs-recorder`". That is
 one *dependency*. cargo-deny names *crates*, and this dependency resolves to

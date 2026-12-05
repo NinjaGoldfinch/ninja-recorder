@@ -21,7 +21,7 @@ flowchart TB
         T["<b>Test</b> (windows-latest)"]
         N["<b>Notices</b> (ubuntu)"]
         V["<b>Version</b> (ubuntu)<br/>commit distance from<br/>the newest real tag"]
-        B["<b>Build</b> (windows ×2)<br/>native bundles:<br/>NSIS · devtools NSIS<br/><small>devtools libobs trim: manual, opt-in</small>"]
+        B["<b>Build</b> (windows ×2)<br/>native bundles:<br/>NSIS · devtools NSIS"]
         R["<b>Release</b> (ubuntu)<br/>publishes from the bundles<br/>the run just produced"]
         V --> B
         V --> R
@@ -69,53 +69,6 @@ browser. Text width decides most of what it checks, so it pins the row's font
 stack: the real Segoe UI where installed (the Windows runner) and Selawik, the
 metric-compatible open font in `fixtures/fonts/`, anywhere else. To run it on a
 dev box, `npx playwright install chromium` once, then `npm run test:layout`.
-
-### Trimming libobs is opt-in, and only ever reaches the devtools installer
-
-`scripts/trim-libobs.ps1` removes everything from the staged capture backend
-that `scripts/libobs-keep.txt` does not keep. It is WS1.1's P0a arm (#5): the
-trimmed backend is the fallback if the P0c spikes fail and a selectable second
-backend for one release if they pass, and either way its size is what is being
-measured.
-
-**How to build one.** Actions → CI → Run workflow, on the branch you want, with
-`libobs_trim` ticked. The run builds both entries as usual; the **devtools**
-entry trims before it packages, and its artifact is named
-`ninja-recorder-devtools-libobs-trim-windows-latest-<sha>` so it cannot be
-mistaken for the untrimmed one. The production entry of the same run is
-untouched, and so is every push to `main`: the job-level `LIBOBS_TRIM` is `1`
-only when `matrix.devtools` and `inputs.libobs_trim` are both true, and
-`inputs` is empty on a push. Ticking `publish_release` as well publishes the
-untrimmed production bundle, because the devtools bundle is never published.
-The procedure after installing is
-[windows-verification.md §8](windows-verification.md#8-the-trimmed-libobs-backend-ws11-5).
-
-It used to be switched by a repository variable, which reached both matrix
-entries, so setting it would have trimmed the next release. A variable set
-under that name is now ignored.
-
-**The keep-list has three kinds of line.** A plain glob keeps, a `!` glob is an
-expected removal, and a staged file that matches neither is *unrecognised*: the
-script lists it and exits non-zero rather than deleting it. The fork bumping
-its libobs version changes the staged directory, and a new DLL that something
-imports is exactly the file a keep-list would otherwise remove silently. The
-list's own header records where each entry came from.
-
-**The cache only ever holds the untrimmed directory.** Restore and save are two
-steps, and the save runs straight after staging, before the trim. So a trimmed
-run cannot write a trimmed directory under the key the release builds restore
-from, and a trimmed run that restores from the cache still trims the full set,
-which is what makes the "before" size it prints true.
-
-**It prints the sizes and records none.** Before, after and removed, in bytes
-and rounded, and every removed file by name, in the step log. Those are the
-staged directory's figures. The P0a size that counts is the installed build's,
-taken with `scripts/measure.ps1` on the box, and an empty cell stays empty
-until then.
-
-A wrongly removed plugin still builds, still packages, still installs, and then
-does not capture. The exit criterion is a clean plugin-load log and a recording
-that plays, not a green run.
 
 ### The tree is at zero Biome warnings, and that is the point
 
@@ -233,14 +186,14 @@ that diff.
 `cargo deny check` runs all four of cargo-deny's checks against
 [`src-tauri/deny.toml`](../src-tauri/deny.toml).
 
-The licence half is **the mechanism of the v2.1 relicence, not hygiene.** This
-project is GPL-2.0 because libobs is, and only because libobs is. Every licence
-not on the allow list fails, with exactly two GPL exceptions: this crate, and
-the libobs fork: one dependency that resolves to five crates
-(`libobs-recorder`, `intprocess-recorder`, `ipc-link`, `libobs-sys`,
-`build-helper`). WS8 deletes them as a block, and that deletion is what proves
-no other copyleft dependency arrived in the five months in between. **A third
-exception needs a conversation, not a commit.**
+The licence half is **the mechanism of the relicence, not hygiene.** This
+project is GPL-2.0 because the capture backend its releases linked was, and
+only because of that. Every licence not on the allow list fails, with exactly
+one GPL exception: this crate. The fork that backend came from had five more,
+one per crate, and they were deleted with it; that the check still passes is
+what proves no other copyleft dependency arrived while it was here. The last
+exception goes with the licence commit. **Another exception needs a
+conversation, not a commit.**
 
 The graph is pinned to `x86_64-pc-windows-msvc`, the only target that ships.
 Without that pin a developer on macOS and a CI run on Windows resolve different
@@ -379,7 +332,7 @@ it measures nothing about the recorder.
 Windows is now the only platform in the whole workflow, which has one
 consequence worth stating for the gates above: **the Windows-only Rust code is
 the code CI compiles, and the Windows-only Rust code is also the only code a
-Linux or macOS dev box does not.** `recorder/devices.rs`, `recorder/libobs/`
+Linux or macOS dev box does not.** `recorder/devices.rs`, `recorder/own/win/`
 and anything else behind `cfg(target_os = "windows")` are checked here and
 nowhere else. A change to them that compiles locally has been checked by
 nothing.
@@ -439,35 +392,22 @@ builds.
 
 ```mermaid
 flowchart TB
-    S["Checkout + Node + Rust + cache"] --> W1["Resolve libobs backend revision"]
-    W1 --> W2{"cache hit?"}
-    W2 -->|"no"| W3["Stage libobs capture backend<br/><small>build extprocess_recorder from the fork,<br/>copy it + libobs_&lt;ver&gt;/ DLLs into<br/>src-tauri/target/libobs/</small>"]
-    W3 --> W4["Stage ffmpeg (pinned) and its licence texts<br/><small>stage-ffmpeg.ps1: the BtbN asset in ffmpeg-pin.json,<br/>SHA-256 checked, plus FFMPEG-* texts</small>"]
-    W4 --> WS["Save the untrimmed directory to the cache"]
+    S["Checkout + Node + Rust + cache"] --> W2{"ffmpeg cache hit?"}
+    W2 -->|"no"| W4["Stage ffmpeg (pinned) and its licence texts<br/><small>stage-ffmpeg.ps1: the BtbN asset in ffmpeg-pin.json,<br/>SHA-256 checked, plus FFMPEG-* texts,<br/>into src-tauri/target/ffmpeg/</small>"]
+    W4 --> WS["Save the directory to the cache"]
     W2 -->|"yes"| FV
     WS --> FV["Check the staged ffmpeg against its pin<br/><small>stage-ffmpeg.ps1 -Verify</small>"]
-    FV --> TR{"LIBOBS_TRIM?<br/><small>devtools entry of a dispatch<br/>with libobs_trim ticked</small>"}
-    TR -->|"yes"| TT["trim-libobs.ps1 -Inventory, then -Apply<br/><small>scripts/libobs-keep.txt</small>"]
-    TR -->|"no"| W5
-    TT --> W5["tauri build → NSIS installer"]
-    W5 --> C["Assert the installer's shortcut starts the app,<br/>that it carries the worker-stopping hooks,<br/>and that it installs ffmpeg's licence texts<br/><small>MAINBINARYNAME, the installer-hooks.nsh include<br/>and libobs\FFMPEG-* in the generated installer.nsi</small>"]
+    FV --> W5["tauri build → NSIS installer"]
+    W5 --> C["Assert the installer's shortcut starts the app,<br/>that it carries the installer hooks,<br/>and that it installs ffmpeg's licence texts<br/><small>MAINBINARYNAME, the installer-hooks.nsh include<br/>and ffmpeg\FFMPEG-* in the generated installer.nsi</small>"]
     C --> U["Upload artifact (7-day retention)"]
     W5 -.->|"push / manual only"| W6["Second bundle: --features devtools"]
     W6 --> C
 ```
 
-**Why the libobs runtime is staged outside Cargo.** The upstream reference
-project pulls its recorder binary in through Cargo's artifact-dependency
-feature (`artifact = "bin:..."`), which needs nightly Rust and the unstable
-`bindeps` flag. `-Z bindeps` syntax in `Cargo.toml` breaks manifest parsing
-*for every platform*: it would force a dev box's `cargo check` onto nightly
-just to support an optional Windows-only binary. So CI builds the
-fork's `extprocess_recorder` as a separate, ordinary `cargo build` and copies
-the result into place. No Cargo dependency-graph involvement, stable Rust
-throughout.
-
-`tauri.windows.conf.json` bundles `src-tauri/target/libobs/` as a resource;
-`LibObsRecorder::new` resolves it at runtime via Tauri's path resolver.
+`tauri.windows.conf.json` bundles `src-tauri/target/ffmpeg/` as a resource,
+and `daemon::ffmpeg` and `lib.rs::ffmpeg_path` resolve `ffmpeg/ffmpeg.exe`
+under the resource directory at runtime. Nothing else is staged: the capture
+backend is part of the executable.
 ffmpeg is resolved with `.ok()`: optional at runtime, so a missing binary
 degrades to unseekable-but-playable recordings. At build time it is not
 optional: the staging step fails the job if the download fails or does not
@@ -479,7 +419,7 @@ match its pin.
 that fetches ffmpeg, and [`scripts/ffmpeg-pin.json`](../scripts/ffmpeg-pin.json)
 is the only place its version is written. The script downloads the pinned
 asset from the pinned BtbN release, refuses it unless its SHA-256 is the
-pinned one, and stages five files into `src-tauri/target/libobs/`:
+pinned one, and stages five files into `src-tauri/target/ffmpeg/`:
 
 | File | What it is |
 |---|---|
@@ -494,8 +434,7 @@ is checked too: the files are present, `FFMPEG-SOURCE.txt` matches the pin and
 the binary, and `ffmpeg -version` names the pinned version with
 `--enable-version3` and without `--enable-gpl` or `--enable-nonfree`. The
 installer check after `tauri build` then reads the generated `installer.nsi` and
-fails unless it installs all five. `scripts/libobs-keep.txt` keeps `FFMPEG-*`,
-so a trimmed build keeps them too.
+fails unless it installs all five.
 [licensing.md §3](licensing.md#3-ffmpeg-the-one-copyleft-component-that-stays-53)
 is why each of these is owed.
 
@@ -551,31 +490,28 @@ deliberate. Not building it keeps it out of the installer; naming the main
 binary decides the shortcut, and would still be needed the day this package
 grows a second binary that does have to ship.
 
-### The installer stops the libobs worker, and CI checks it is asked to
+### The installer removes an earlier release's capture folder
 
 `tauri.windows.conf.json` names `src-tauri/nsis/installer-hooks.nsh` as
 `bundle.windows.nsis.installerHooks`, and Tauri's template `!include`s it.
-Its pre-install and pre-uninstall hooks stop this install's
-`libobs\extprocess_recorder.exe`, found by path, before the template touches a
-file: Windows will not let an installer replace a DLL a running process has
-loaded (#220). Its post-uninstall hook removes `$INSTDIR\libobs` recursively
-once the template's per-file deletes have run, because those skip a file that
-is still loaded and anything the bundle did not list (#308). Why by path, why
-the app goes first, and why nothing is removed before an install, is
-[DEVELOPMENT.md §14](../DEVELOPMENT.md#the-capture-backend-has-to-be-shut-down-first).
+Releases before this one installed a second capture backend, and ffmpeg with
+it, into `$INSTDIR\libobs`. This one ships neither there, and the template
+only deletes files it bundled itself, so an update would leave the folder
+behind. The post-install hook removes it, retrying for a few seconds while an
+earlier release's worker lets go of its files, and the post-uninstall hook
+does the same for an install that never updated (#220, #308). The capture
+worker this release has needs no hook: it runs the main executable, so the
+template's own by-name kill ends it.
 
 The same build step reads the generated `installer.nsi` back and fails if it
 does not include the hooks. Both bundles are checked, because the devtools one
 is `tauri.devtools.conf.json` merged over the rest and the question is whether
 the merge kept the Windows file's `nsis` block. A Rust test in `daemon`
-(`the_installer_hooks_stop_the_worker_the_daemon_starts`) pins the config key
-and the worker path against the one the daemon starts, and checks the
-post-uninstall `RMDir /r` is still there, which is as far as a Linux gate can
-see: nothing here runs makensis before the Windows leg does.
-
-> Working on the capture backend locally on the Windows box means running the
-> same clone-build-copy sequence by hand before `cargo run`. It is not
-> scripted for local use yet.
+(`the_bundle_stages_ffmpeg_where_it_is_looked_for`) pins the config key, the
+resource folder ffmpeg is looked for in, and that both hooks and their
+`RMDir /r` are still there, which is as far as a Linux gate can see: nothing
+here runs makensis before the Windows leg does, and nothing in CI runs an
+installer.
 
 ## Release
 
